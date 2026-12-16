@@ -106,4 +106,4 @@ See [`docs/PROTOCOL_SPEC.md`](docs/PROTOCOL_SPEC.md) for the full threat model a
 
 ## License
 
-Distributed under the **AGPL-3.0** license. See [LICENSE](LICENSE) for details.
+Distributed under the **AGPL-3.0** license. See [LICENSE](LICENSE) for details. 
