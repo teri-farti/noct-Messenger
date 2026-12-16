@@ -1,4 +1,4 @@
-# NOCT
+# Noct
 
 **A lightweight, secure messenger with end-to-end encryption, DPI censorship circumvention, and plausible deniability.**
 
@@ -16,7 +16,7 @@
 
 ## About
 
-**noct** is built for private communication under strict network filtering and on resource-constrained devices. No phone numbers, no email sign-ups, no trackers, and no server-side message history — just a clean cryptographic transport and a fast, intuitive interface.
+**Noct** is built for private communication under strict network filtering and on resource-constrained devices. No phone numbers, no email sign-ups, no trackers, and no server-side message history — just a clean cryptographic transport and a fast, intuitive interface.
 
 ## Key Features
 
@@ -26,7 +26,7 @@
   * **Primary PIN** — opens your real chats.
   * **Decoy PIN** — opens a plausible, separate everyday profile.
   * **Panic PIN** — cryptographically wipes the primary master keys on the spot and opens the decoy profile.
-* **Stealth Disguise** — switch the app icon and name to a working "Calculator" that unlocks the messenger via a secret expression.
+* **Stealth Disguise** — switch the app icon and name to a working "Calculator" that unlocks Noct via a secret expression.
 * **Pocket Bridges & Local Mesh** — share a temporary relay bridge with a friend via a 1-click QR code, or message directly over a local network without internet access.
 * **Ultra-Light Audio & UI** — `Opus` voice messages (16–24 kbps, < 180 KB/min), WebRTC calls via a self-hosted TURN server on port 443, < 1s cold start, and a pure AMOLED dark theme.
 
@@ -59,10 +59,10 @@
 Requires a clean Linux VPS (512 MB – 1 GB RAM is enough) and a domain name.
 
 ```bash
-git clone [https://github.com/](https://github.com/)[YOUR_USERNAME]/[PROJECT_NAME].git
-cd [PROJECT_NAME]/deploy
+git clone [https://github.com/teri-farti/noct-Messenger.git](https://github.com/teri-farti/noct-Messenger.git)
+cd noct-Messenger/deploy
 cp ../.env.example .env
-# Set your [DOMAIN] inside .env
+# Set your domain inside .env
 chmod +x setup.sh && ./setup.sh
 ```
 
@@ -84,7 +84,7 @@ flutter pub get
 flutter run --release
 ```
 
-Prebuilt binaries for all platforms and `SHA256SUMS.txt` checksums are available on the [Releases](https://github.com/[YOUR_USERNAME]/[PROJECT_NAME]/releases) page.
+Prebuilt binaries for all platforms and `SHA256SUMS.txt` checksums are available on the [Releases](https://github.com/teri-farti/noct-Messenger/releases) page.
 
 ## Security Verification & Testing
 
