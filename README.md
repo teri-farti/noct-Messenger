@@ -1,4 +1,4 @@
-# [PROJECT_NAME]
+# NOCT
 
 **A lightweight, secure messenger with end-to-end encryption, DPI censorship circumvention, and plausible deniability.**
 
@@ -16,7 +16,7 @@
 
 ## About
 
-**[PROJECT_NAME]** is built for private communication under strict network filtering and on resource-constrained devices. No phone numbers, no email sign-ups, no trackers, and no server-side message history — just a clean cryptographic transport and a fast, intuitive interface.
+**noct** is built for private communication under strict network filtering and on resource-constrained devices. No phone numbers, no email sign-ups, no trackers, and no server-side message history — just a clean cryptographic transport and a fast, intuitive interface.
 
 ## Key Features
 
