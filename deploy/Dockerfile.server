@@ -1,0 +1,9 @@
+FROM golang:1.27-trixie AS build
+WORKDIR /src
+COPY server/ .
+RUN CGO_ENABLED=0 go build -trimpath -o /noct ./cmd/server
+
+FROM debian:trixie-slim
+COPY --from=build /noct /usr/local/bin/noct
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/noct"]

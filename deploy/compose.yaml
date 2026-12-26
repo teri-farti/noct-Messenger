@@ -1,0 +1,37 @@
+services:
+  noct-server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.server
+    mem_limit: 1g
+    environment:
+      GOMEMLIMIT: 768MiB
+      NOCT_MEDIA_QUOTA: 4GB
+  bridge:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.bridge
+    environment:
+      NOCT_UPSTREAM: noct-server:8443
+  coturn:
+    image: coturn/coturn:4.6.3
+    mem_limit: 512m
+    volumes:
+      - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
+      - /etc/noct/secrets:/run/secrets:ro
+    ports:
+      - "49160-49260:49160-49260/udp"
+  decoy:
+    image: nginx:stable
+    volumes:
+      - ./decoy-site:/usr/share/nginx/html:ro
+      - ./cover.conf:/etc/nginx/conf.d/default.conf:ro
+      - /etc/noct/secrets:/run/secrets:ro
+  mux:
+    image: haproxy:3.2
+    environment:
+      NOCT_DOMAIN: ${NOCT_DOMAIN:?set public domain}
+    ports:
+      - "443:443"
+    volumes:
+      - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
