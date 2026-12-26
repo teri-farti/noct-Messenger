@@ -1,6 +1,14 @@
 # Noct engineering map
 
-Read docs/ARCHITECTURE.md and docs/PROTOCOL_SPEC.md before changes. Planned interfaces below define ownership for future implementations.
+Read docs/ARCHITECTURE.md and docs/PROTOCOL_SPEC.md before changes. The implementation is under review and has no independent security audit.
+
+## Client keys and storage
+
+The Go 1.26+ cgo module in client/native/utls_bridge/core owns the private keys, signed prekey pools, hybrid handshake, ratchet and envelope authentication. It imports server/pkg/keyset and the generated public wire types via a local module replacement. Generate bindings before compiling. Dart invokes the library from isolates. Provide NOCT_LIBRARY as an absolute shared library path for host tests. Run client/test/native_test.dart for the tests/crypto suite. The tests use temporary directories and an in-memory secure storage plugin backend.
+
+VaultContainer creates one 64 or 128 MiB vault.bin in an existing private directory. Use one process and one mounted profile at a time. SQLite runs entirely in memory. Two alternating, authenticated snapshots per profile replace the proposed custom VFS. Each snapshot holds just under one quarter of the file. The 48-byte encrypted wrapped key has a separate salt and nonce. A write failure locks the database. Test crash recovery on each device before release. Multiple disk images, OS backups, flash remapping and managed memory copies preclude guarantees of deniability or erasure.
+
+Call startup before unlock. Enrollment binds the container to platform secure storage. Attempt and inactivity policies are opt-in. The panic PIN destroys only the primary key wrap and opens the other profile. No primary master key is stored in the OS keychain. Large clock jumps defer expiration until confirmed. The decoy timer requires an authorized decoy session and stops on lock or an error. Secure storage rollback and offline PIN guessing remain possible.
 
 - server/cmd/server and server/cmd/bridge are process entry points. server/internal/mux.Router selects TLS routes, transport.Transport exchanges records, obfuscation.Padder frames them, relay.Queue holds ciphertext, auth.Verifier checks credentials, media.Quota reserves bytes and storage.Store persists state.
 - proto/ owns wire definitions, server/pkg/proto and client/lib/generated receive generated bindings.
