@@ -5,8 +5,11 @@ services:
       dockerfile: deploy/Dockerfile.server
     mem_limit: 1g
     environment:
+      NOCT_LISTEN_TLS: '1'
       GOMEMLIMIT: 768MiB
       NOCT_MEDIA_QUOTA: 4GB
+    volumes:
+      - /etc/noct/secrets/relay:/run/secrets:ro
   bridge:
     build:
       context: ..
@@ -18,7 +21,7 @@ services:
     mem_limit: 512m
     volumes:
       - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
-      - /etc/noct/secrets:/run/secrets:ro
+      - /etc/noct/secrets/turn:/run/secrets:ro
     ports:
       - "49160-49260:49160-49260/udp"
   decoy:
@@ -26,7 +29,7 @@ services:
     volumes:
       - ./decoy-site:/usr/share/nginx/html:ro
       - ./cover.conf:/etc/nginx/conf.d/default.conf:ro
-      - /etc/noct/secrets:/run/secrets:ro
+      - /etc/noct/secrets/cover:/run/secrets:ro
   mux:
     image: haproxy:3.2
     environment:

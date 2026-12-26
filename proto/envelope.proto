@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package noct.v1;
+
+import "media_call.proto";
+
+option go_package = "github.com/teri-farti/noct-Messenger/server/pkg/proto;noctpb";
+
+message PreKeyBundle {
+  bytes identity_ed25519 = 1;
+  bytes identity_x25519 = 2;
+  bytes signed_prekey_x25519 = 3;
+  bytes signed_prekey_sig = 4;
+  bytes one_time_prekey_x25519 = 5;
+  bytes pq_last_resort_kem768_pub = 6;
+  bytes pq_last_resort_sig = 7;
+  bytes pq_one_time_kem768_pub = 8;
+  bytes pq_one_time_sig = 9;
+  uint32 signed_prekey_id = 10;
+  uint32 one_time_prekey_id = 11;
+  uint32 pq_last_resort_id = 12;
+  uint32 pq_one_time_id = 13;
+  bytes one_time_prekey_sig = 14;
+}
+
+message PqxdhInitHeader {
+  bytes identity_ed25519 = 1;
+  bytes identity_x25519 = 2;
+  bytes ephemeral_x25519 = 3;
+  bytes pq_kem768_ciphertext = 4;
+  uint32 signed_prekey_id = 5;
+  uint32 one_time_prekey_id = 6;
+  uint32 pq_prekey_id = 7;
+  bool pq_one_time = 8;
+}
+
+message SealedEnvelope {
+  bytes recipient_token = 1;
+  bytes delivery_id = 2;
+  bytes sealed_body = 3;
+  uint64 expires_unix_ms = 4;
+}
+
+message DecryptedPayload {
+  bytes message_id = 1;
+  uint64 sent_unix_ms = 2;
+  oneof content {
+    string text = 3;
+    MediaKeyDescriptor media = 4;
+    CallSignal call = 5;
+    DeliveryAck ack = 6;
+    SelfDestructSignal destruct = 7;
+  }
+}
+
+message DeliveryAck {
+  bytes delivery_id = 1;
+}
+
+message SelfDestructSignal {
+  bytes message_id = 1;
+}

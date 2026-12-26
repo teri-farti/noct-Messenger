@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package noct.v1;
+
+option go_package = "github.com/teri-farti/noct-Messenger/server/pkg/proto;noctpb";
+
+message BridgeConfig {
+  string host = 1;
+  uint32 port = 2;
+  bytes ech_config_list = 3;
+  string utls_profile = 4;
+  string sni_cover = 5;
+  bytes pinned_spki_sha256 = 6;
+}
+
+message BridgeInviteToken {
+  bytes encoded_config = 1;
+  uint64 expires_unix_ms = 2;
+  bytes signature_ed25519 = 3;
+}
+
+message LocalMeshPacket {
+  bytes packet_id = 1;
+  uint32 hops_left = 2;
+  bytes sealed_envelope = 3;
+}
+
+message PaddingJitterFrame {
+  uint32 delay_ms = 1;
+  bytes padding = 2;
+}

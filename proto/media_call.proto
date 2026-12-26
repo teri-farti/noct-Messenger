@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package noct.v1;
+
+option go_package = "github.com/teri-farti/noct-Messenger/server/pkg/proto;noctpb";
+
+message MediaChunkUpload {
+  bytes media_id = 1;
+  uint32 index = 2;
+  uint32 total = 3;
+  bytes ciphertext = 4;
+}
+
+message MediaKeyDescriptor {
+  bytes media_id = 1;
+  bytes key = 2;
+  bytes nonce_prefix = 3;
+  bool metadata_stripped = 4;
+  VoiceMeta voice = 5;
+}
+
+message VoiceMeta {
+  enum Codec {
+    CODEC_UNSPECIFIED = 0;
+    OPUS = 1;
+  }
+  uint32 duration_ms = 1;
+  bytes waveform_48 = 2;
+  Codec codec = 3;
+  bool voice_anonymized = 4;
+}
+
+message CallSignal {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    OFFER = 1;
+    ANSWER = 2;
+    ICE = 3;
+    END = 4;
+  }
+  bytes call_id = 1;
+  string sdp = 2;
+  string ice_candidate = 3;
+  bool force_turn_443 = 4;
+  Kind kind = 5;
+  string sdp_mid = 6;
+  uint32 sdp_mline_index = 7;
+}
