@@ -10,6 +10,7 @@ services:
       NOCT_DOMAIN: ${NOCT_DOMAIN:-}
       NOCT_PUBLIC_IP: ${NOCT_PUBLIC_IP:-94.249.171.83}
       NOCT_TLS_MODE: ${NOCT_TLS_MODE:-selfsigned}
+      NOCT_EXPORT_CONFIG: ${NOCT_EXPORT_CONFIG:-0}
       NOCT_TURN_HOST: ${NOCT_TURN_HOST:-}
       NOCT_TURN_ADDR: coturn:3478
       NOCT_SITE: /srv/site/index.html

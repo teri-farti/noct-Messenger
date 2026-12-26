@@ -35,7 +35,7 @@ func (i *Identity) seal(peer, id, inner []byte, expiry uint64) (*pb.SealedEnvelo
 }
 
 func (i *Identity) unseal(env *pb.SealedEnvelope, now time.Time) ([]byte, []byte, error) {
-	if env.ExpiresUnixMs <= uint64(now.UnixMilli()) || len(env.DeliveryId) != 16 || !bytes.Equal(env.RecipientToken, address(i.Pair())) || len(env.SealedBody) < 32+40+128+4+80 {
+	if env.ExpiresUnixMs <= uint64(now.UnixMilli()) || env.ExpiresUnixMs > uint64(now.Add(7*24*time.Hour+5*time.Minute).UnixMilli()) || len(env.DeliveryId) != 16 || !bytes.Equal(env.RecipientToken, address(i.Pair())) || len(env.SealedBody) < 32+40+128+4+80 {
 		return nil, nil, ErrInvalid
 	}
 	ep := env.SealedBody[:32]

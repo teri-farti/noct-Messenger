@@ -45,4 +45,6 @@ message CallSignal {
   Kind kind = 5;
   string sdp_mid = 6;
   uint32 sdp_mline_index = 7;
+  uint32 part = 8;
+  uint32 parts = 9;
 }

@@ -15,12 +15,19 @@ message BridgeConfig {
   bytes invite_id = 8;
   string upstream = 9;
   bytes upstream_spki_sha256 = 10;
+  bytes access_key_sha256 = 11;
 }
 
 message BridgeInviteToken {
   bytes encoded_config = 1;
   uint64 expires_unix_ms = 2;
   bytes signature_ed25519 = 3;
+}
+
+// Shared privately between clients. Only the signed token goes to the bridge.
+message BridgeProvisioning {
+  BridgeInviteToken invite = 1;
+  bytes access_key = 2;
 }
 
 message LocalMeshPacket {

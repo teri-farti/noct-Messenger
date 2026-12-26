@@ -53,9 +53,23 @@ type Identity struct {
 }
 
 func NewIdentity() *Identity {
-	i := &Identity{Ed: ed25519.NewKeyFromSeed(random(32)), IK: random(32), SPK: random(32), Last: random(mlkem.SeedSize), Next: 3, DH: map[uint32][]byte{}, PQ: map[uint32][]byte{}}
+	seed := random(ed25519.SeedSize)
+	defer clear(seed)
+	i := &Identity{Ed: ed25519.NewKeyFromSeed(seed), IK: random(32), SPK: random(32), Last: random(mlkem.SeedSize), Next: 3, DH: map[uint32][]byte{}, PQ: map[uint32][]byte{}}
 	i.Refill()
 	return i
+}
+func (i *Identity) wipe() {
+	clear(i.Ed)
+	clear(i.IK)
+	clear(i.SPK)
+	clear(i.Last)
+	for _, k := range i.DH {
+		clear(k)
+	}
+	for _, k := range i.PQ {
+		clear(k)
+	}
 }
 func (i *Identity) Pair() []byte { return join(i.Ed[32:], public(i.IK)) }
 func (i *Identity) Refill() {

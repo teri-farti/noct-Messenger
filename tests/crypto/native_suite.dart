@@ -20,12 +20,14 @@ void main() {
   late Directory dir;
   late VaultContainer vault;
   late File file;
+  late DateTime clock;
   setUp(() async {
     FlutterSecureStorage.setMockInitialValues({});
     dir = await Directory.systemTemp.createTemp('noct-test-');
     file = File('${dir.path}/vault.bin');
-    vault = VaultContainer(dir.path);
-    await vault.create(List.generate(3, pin), attempts: 5);
+    clock = DateTime.now().toUtc();
+    vault = VaultContainer(dir.path, clock: () => clock);
+    await vault.create(List.generate(3, pin), attempts: 5, days: 7);
   });
   tearDown(() async {
     await vault.lock();
@@ -75,10 +77,32 @@ void main() {
         );
       }
       expect(await sender.receive(ConfirmedPeer(a), messages.first), isNull);
+      expect(await sender.sender(messages.first), a);
+      expect(await db.history(a, sent: false), hasLength(4));
       expect(await identity.bundles(), hasLength(99));
       final answer = await send(ConfirmedPeer(a), 5);
       await vault.unlock(pin(0));
       expect((await sender.receive(ConfirmedPeer(b), answer))?.text, 'text 5');
+      expect(await db.history(b, sent: true), hasLength(4));
+      final lateItem = await send(ConfirmedPeer(b), 6);
+      final recall = await ratchet.enqueue(
+        ConfirmedPeer(b),
+        DecryptedPayload(
+          messageId: List.filled(16, 7),
+          destruct: SelfDestructSignal(messageId: lateItem.deliveryId),
+        ),
+        DateTime.now().add(const Duration(hours: 1)),
+      );
+      await vault.unlock(pin(1));
+      expect(
+        (await sender.receive(ConfirmedPeer(a), recall))?.hasDestruct(),
+        isTrue,
+      );
+      expect(await sender.receive(ConfirmedPeer(a), lateItem), isNull);
+      expect(
+        (await db.history(a, sent: false)).map((p) => p.text),
+        isNot(contains('text 6')),
+      );
     },
   );
   test('single file, no public header, decoy update, panic', () async {
@@ -94,6 +118,7 @@ void main() {
     final before = file.lastModifiedSync();
     await vault.unlock(pin(1));
     await native('note');
+    expect(await db.notes(), hasLength(3));
     await vault.lock();
     expect(file.lastModifiedSync().isAfter(before), isTrue);
     expect(dir.listSync(), hasLength(1));
@@ -119,6 +144,17 @@ void main() {
     expect(p.expired(10 * day), isFalse);
     expect(p.expired(day), isFalse);
     expect(p.expired(0), isFalse);
-    expect(PanicController.fromMap(p.toJson()).expired(2 * day), isTrue);
+    final restored = PanicController.fromMap(p.toJson());
+    expect(restored.expired(2 * day), isFalse);
+    expect(restored.expired(2 * day, trustedUtc: 2 * day), isTrue);
+  });
+  test('confirmed inactivity on startup erases only primary', () async {
+    await vault.unlock(pin(0));
+    await vault.lock();
+    clock = clock.add(const Duration(days: 8));
+    await vault.startup(trustedUtc: clock);
+    await expectLater(vault.unlock(pin(0)), denied);
+    expect(await vault.unlock(pin(1)), isTrue);
+    expect(await db.notes(), isNotEmpty);
   });
 }

@@ -9,7 +9,12 @@ import 'panic_controller.dart';
 class VaultContainer {
   final String directory;
   final FlutterSecureStorage storage;
-  VaultContainer(this.directory, {this.storage = const FlutterSecureStorage()});
+  final DateTime Function() clock;
+  VaultContainer(
+    this.directory, {
+    this.storage = const FlutterSecureStorage(),
+    this.clock = DateTime.now,
+  });
   String get _name => 'noct.v1.${base64Url.encode(utf8.encode(directory))}';
   static bool _busy = false;
   Future<T> _exclusive<T>(Future<T> Function() fn) async {
@@ -31,10 +36,11 @@ class VaultContainer {
     int mib = 64,
     int? attempts,
     int? days,
+    bool activity = false,
   }) async {
     try {
       await _exclusive(() async {
-        final now = DateTime.now().millisecondsSinceEpoch;
+        final now = clock().millisecondsSinceEpoch;
         final p = PanicController(
           attempts: attempts,
           days: days,
@@ -45,6 +51,7 @@ class VaultContainer {
           'dir': directory,
           'pins': pins.map(base64Encode).toList(),
           'size': mib,
+          'activity': activity,
         }) as String;
         await _save(id, p);
       });
@@ -72,7 +79,7 @@ class VaultContainer {
     final id = state['id'] as String;
     var p = PanicController.fromMap(state['policy']);
     final fields = {'dir': directory, 'id': id};
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = clock().millisecondsSinceEpoch;
     Future<void> erase() async {
       await native('erase', fields);
       p = PanicController(lastReal: now, observed: now);

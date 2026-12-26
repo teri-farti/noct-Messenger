@@ -1,6 +1,6 @@
 # Noct architecture
 
-Design target for review. The initial repository supplies contracts and build infrastructure. A successful build establishes no messaging or anonymity guarantees.
+Implementation under review. A successful build establishes no messaging or anonymity guarantees.
 
 ## Trust boundaries
 
@@ -10,15 +10,15 @@ Use a PQXDH variant with X25519, ML-KEM-768 (Go crypto/mlkem) and separate Ed255
 
 ## Locked storage
 
-Allocate vault.bin once at 64 or 128 MiB using CSPRNG noise. Two disjoint equal arenas hold primary and decoy SQLCipher slots. Random salts, independent Argon2id keys and authenticated wrapped database keys allow a PIN to select a slot without a public directory. Probe both slots with equal work. Reject identical PINs. Calibrate memory and time on each device. Short PINs remain exposed to offline guessing.
+Allocate vault.bin once at 64 or 128 MiB using CSPRNG noise. Two disjoint equal arenas hold primary and decoy snapshots. Random salts, Argon2id and authenticated wrapped keys allow a PIN to select a profile without a public directory. Reject identical PINs. Calibrate memory and time on each device. Short PINs remain exposed to offline guessing.
 
-Require a custom bounded SQLite VFS mapping pages and encrypted rollback records into the selected arena with crash recovery and sync barriers. Disable WAL and mmap, keep temp data in memory and reject external journal, -wal, -shm and secondary database opens. sqflite_sqlcipher alone cannot enforce this. Gate release on crash, disk trace and cross-slot isolation tests. No automatic backup.
+SQLite uses a private in-memory database with in-memory temporary files and journals. Write a new authenticated XChaCha20-Poly1305 snapshot into the alternate bank, sync and recover the highest valid generation on reopen. Each profile has slightly under 16 or 32 MiB for database contents. Full snapshots increase write costs. Gate release on crash, disk trace, backup exclusion and cross-slot isolation tests on each target platform.
 
 An opt-in decoy scheduler writes local notes or syncs public content from the decoy site during authorized decoy sessions to update container mtime. Never retain the PIN for scheduling. Snapshots and access patterns can reveal changes. Auto-Panic after N failed attempts and Dead Man's Switch after X locked days require explicit enrollment, persistent counters, rollback checks and destruction of key material on the next executable check. Warn about accidental loss, clock manipulation, flash remnants and unavailable background execution.
 
 ## Transport and media
 
-Native uTLS Chrome/Firefox profiles and ECH require per-version interoperability and fingerprint testing. Pad to fixed records and drain the offline queue with random delay. HTTPS cover, stealth transport and TURN over TLS share TCP 443. Only a public cover site is safe before authentication is implemented.
+Native uTLS Chrome/Firefox profiles and ECH require per-version interoperability and fingerprint testing. Pad to fixed records and drain the offline queue with random delay. HTTPS cover, WebSocket and TURN over TLS share TCP 443. The WebSocket path requires a private capability. The signed challenge and proof of work establish the authenticated client session.
 
 Decode and re-encode photos locally without EXIF/GPS, embedded thumbnails or location tags. Validate output before setting metadata_stripped. Optional local formant/timbre shift precedes Opus encoding. It cannot guarantee speaker anonymity. Encrypt chunks on device. Force TURN when peer IP disclosure is unacceptable.
 

@@ -8,11 +8,14 @@ import (
 	"errors"
 	"os"
 	"sync/atomic"
+	"time"
 )
 
 type keyPair struct {
-	key  tls.EncryptedClientHelloKey
-	list []byte
+	key      tls.EncryptedClientHelloKey
+	list     []byte
+	previous *tls.EncryptedClientHelloKey
+	until    time.Time
 }
 type ECH struct{ current atomic.Pointer[keyPair] }
 
@@ -36,16 +39,44 @@ func (e *ECH) Reload(confFile, keyFile string) error {
 	if suites < 4 || suites%4 != 0 || len(raw) < 47+suites {
 		return errors.New("invalid ECH suites")
 	}
+	supported := false
+	for i := 43; i < 43+suites; i += 4 {
+		if be.Uint16(raw[i:]) == 1 && be.Uint16(raw[i+2:]) >= 1 && be.Uint16(raw[i+2:]) <= 3 {
+			supported = true
+		}
+	}
+	if !supported {
+		return errors.New("unsupported ECH suites")
+	}
 	off := 45 + suites + int(raw[44+suites])
 	if off >= len(raw)-1 || raw[44+suites] == 0 || int(be.Uint16(raw[off:])) != len(raw)-off-2 {
 		return errors.New("invalid ECH name or extensions")
 	}
 	list := append(be.AppendUint16(nil, uint16(len(raw))), raw...)
-	e.current.Store(&keyPair{tls.EncryptedClientHelloKey{Config: raw, PrivateKey: priv, SendAsRetry: true}, list})
+	next := &keyPair{key: tls.EncryptedClientHelloKey{Config: raw, PrivateKey: priv, SendAsRetry: true}, list: list}
+	if old := e.current.Load(); old != nil {
+		if bytes.Equal(old.list, list) {
+			if old.previous == nil || time.Now().Before(old.until) {
+				return nil
+			}
+		} else {
+			if old.key.Config[4] == raw[4] {
+				return errors.New("ECH rotation requires a fresh config ID")
+			}
+			before := old.key
+			before.SendAsRetry = false
+			next.previous = &before
+			next.until = time.Now().Add(24 * time.Hour)
+		}
+	}
+	e.current.Store(next)
 	return nil
 }
 func (e *ECH) Keys(*tls.ClientHelloInfo) ([]tls.EncryptedClientHelloKey, error) {
 	if k := e.current.Load(); k != nil {
+		if k.previous != nil && time.Now().Before(k.until) {
+			return []tls.EncryptedClientHelloKey{k.key, *k.previous}, nil
+		}
 		return []tls.EncryptedClientHelloKey{k.key}, nil
 	}
 	return []tls.EncryptedClientHelloKey{}, nil

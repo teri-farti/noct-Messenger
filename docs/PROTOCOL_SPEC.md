@@ -29,14 +29,22 @@ Kind 6 carries RelayControl. The path is / followed by unpadded base64url of a 3
 
 ## Delivery
 
-Encode DecryptedPayload, ratchet encrypt, seal for recipient and enqueue by opaque delivery ID. Relay stores ciphertext until expiry or receipt. Retry the same envelope with bounded exponential backoff. On reconnect add independent uniform 100..900 ms between records. Recipient authenticates, deduplicates by ID, commits ratchet and payload together, then sends encrypted DeliveryAck. A duplicate receives another ack without reapplying effects. Honor SelfDestructSignal only from the authenticated author for that conversation. Destruction cannot recall copies.
+Encode DecryptedPayload, ratchet encrypt, seal for recipient and enqueue by opaque delivery ID. Relay stores ciphertext until expiry or receipt. Retry the same envelope after reconnect. Before each outbox send, draw a uniform target of 150..1200 ms and wait for the integer average of one previous delay and three target delays. Initialize the previous delay to 650 ms.
+
+The recipient authenticates, deduplicates by ID, commits ratchet and payload together, then sends RECEIVED over the authenticated relay session. A duplicate receives another receipt without reapplying effects. An optional encrypted DeliveryAck carries a read receipt. Honor SelfDestructSignal only from the authenticated author for that conversation. Destruction cannot recall copies.
+
+## Media and calls
+
+Decode the first image frame, apply orientation, rebuild from RGBA pixels and encode PNG allowing only IHDR, IDAT and IEND. Ignore the original filename. Use a random UUID as media_id and send the descriptor inside DecryptedPayload. For each file generate a new 32-byte key and random 16-byte nonce prefix. Encrypt up to 3884 bytes per chunk using XChaCha20-Poly1305. Append the 16-byte tag to the ciphertext. The nonce is nonce_prefix || uint64(index). Associated data is media_id || uint32(index) || uint32(total). Resume by zero-based chunk index with the same ciphertext. Never reuse the key and prefix for changed content. Client resume state lives in memory.
+
+CallSignal travels inside the ratchet with a 16-byte call_id. OFFER and ANSWER carry 1..32 fragments of up to 1700 characters, indexed from zero. Reassemble before applying SDP. Buffer early ICE for the remote description. Relay-only mode uses iceTransportPolicy relay and a single [TURN URI](https://www.rfc-editor.org/rfc/rfc7065.html#section-3.1) of the form `turns:turn.example.org:443?transport=tcp`. Remove host and reflexive candidates and related addresses from outgoing signaling. The TURN host sees the connecting endpoint.
 
 ## TCP 443
 
 Production ACME certificates require real DNS. The Go terminator supports h2 and http/1.1. WebSocket requires http/1.1. TURN uses dedicated SNI or stun.turn ALPN without SNI. Decrypted TURN bytes travel only on the private backend. [ECH](https://www.rfc-editor.org/rfc/rfc9849.html) uses the inner SNI for routing. Fail closed if required ECH is unavailable.
 
-Bridge ingress uses an outer verified TLS socket. Send uint16 length and BridgeInviteToken signed over ASCII Noct/Invite/v1 || encoded_config || uint64 expiry milliseconds by the configured issuer. After a single acceptance byte 1, start a separate TLS session to the origin within that stream. Authenticate the origin independently.
+Exchange base64url-encoded BridgeProvisioning privately between clients. Its signed BridgeConfig contains access_key_sha256 instead of the origin access_key. Verify the issuer, expiry and SHA-256 of the separately provisioned 32-byte capability before connecting. Send only the uint16 length and BridgeInviteToken on the outer verified TLS socket. The issuer signs ASCII Noct/Invite/v1 || encoded_config || uint64 expiry milliseconds. After a single acceptance byte 1, start a separate TLS session to the origin within that stream. Authenticate the origin independently. Invitation expiry limits bridge redemption. The shared origin capability has its own lifecycle.
 
 Development only, connect directly to 94.249.171.83:443 using a dedicated listener or isolated config without SNI routing. Trust only the provisioned self-signed leaf with matching IP SAN, validity and constant-time comparison of SHA-256(DER SubjectPublicKeyInfo) to the 32-byte out-of-band pin. Reject absent/mismatched pins. Never disable verification globally.
 
-Try direct for 5 s twice. On timeout or network failure shuffle unexpired signed invite endpoints and try each once with the same verification policy. Stop on authentication or pin failure. Back off 1..60 s with full jitter between rounds. Keep the working route for the session, retry direct on next reconnect unless bridge-only mode is set.
+Allow 2200 ms for each native connection attempt. On transport timeout or reset shuffle unexpired verified invite endpoints and try each once. Stop on trust or pin failure. The first fallback can start within five seconds. Handshake success and end-to-end delay depend on network conditions. Reconnect with full jitter and an exponentially increasing upper bound from 1 to 60 seconds.

@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/teri-farti/noct-Messenger/server/internal/auth"
 	"github.com/teri-farti/noct-Messenger/server/internal/media"
 	"github.com/teri-farti/noct-Messenger/server/internal/mux"
@@ -107,8 +109,18 @@ func run(parent context.Context) error {
 	handler := &transport.Server{Context: ctx, Path: "/" + raw, Site: site, Store: db, Media: files, Admission: auth.NewBucket(8, 32), Difficulty: 18, Config: func() *pb.BridgeConfig {
 		return &pb.BridgeConfig{Host: host, Port: uint32(port), UtlsProfile: "chrome", EchConfigList: ech.List(), PinnedSpkiSha256: pin, AccessKey: access}
 	}}
+	if os.Getenv("NOCT_EXPORT_CONFIG") == "1" {
+		// Treat the capability as a secret. Never write it to stdout or logs.
+		blob, err := proto.Marshal(handler.Config())
+		if err != nil {
+			return err
+		}
+		if err = exportConfig(dir, blob); err != nil {
+			return err
+		}
+	}
 	router := mux.Router{TLS: cfg, TURNHost: turn, TURNAddress: env("NOCT_TURN_ADDR", "127.0.0.1:3478"), Handler: handler}
-	ln, e := net.Listen("tcp", ":"+strconv.Itoa(int(port)))
+	ln, e := net.Listen("tcp", net.JoinHostPort(os.Getenv("NOCT_BIND"), strconv.Itoa(int(port))))
 	if e != nil {
 		return e
 	}
@@ -144,6 +156,21 @@ func run(parent context.Context) error {
 		}
 	}()
 	return router.Serve(ctx, ln)
+}
+func exportConfig(dir string, blob []byte) error {
+	f, e := os.CreateTemp(dir, ".client-*.tmp")
+	if e != nil {
+		return e
+	}
+	defer os.Remove(f.Name())
+	_, e = io.WriteString(f, base64.StdEncoding.EncodeToString(blob))
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if e != nil {
+		return e
+	}
+	return os.Rename(f.Name(), filepath.Join(dir, "client.noct"))
 }
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

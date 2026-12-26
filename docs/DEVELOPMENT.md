@@ -11,15 +11,19 @@ make build-utls
 make lint test-all
 ```
 
-The hook scans staged snapshots locally and checks Go, Dart and proto formatting. Patterns are heuristic. Review the index before pushing. Use gofmt, dart format and clang-format --style=Google. Keep private files outside the checkout. Generated bindings are ignored. Generate them before building Go or Flutter directly. The Go server manifest reserves WebSocket and bbolt for the relay phase.
+The hook scans staged snapshots locally and checks Go, Dart and proto formatting. Patterns are heuristic. Review the index before pushing. Use gofmt, dart format and clang-format --style=Google. Keep private files outside the checkout. Generated bindings are ignored. Generate them before building Go or Flutter directly. With grpcio-tools installed, use `make lint test-all PROTOC="python -m grpc_tools.protoc"` as an alternative to system protoc.
 
-Native tests load build/libnoct.dll, libnoct.so or libnoct.dylib. Set NOCT_LIBRARY to an absolute path after building. Run go test -race ./... in each Go module. Run flutter test and dart analyze from client. Use a compiler supporting the Go race runtime.
+Native tests load build/libnoct.dll, libnoct.so or libnoct.dylib. The Makefile exports NOCT_LIBRARY and NOCT_SERVER as absolute paths and builds both for tests. The loopback relay also requires local port 8080. For manual checks run go test -race ./... in each Go module and flutter test and dart analyze from client with the same variables. Use a compiler supporting the Go race runtime.
+
+The native entry uses path_provider for vault.bin. Exclude its directory from backups. Package the c-shared library alongside the host runner or use MODE=c-archive and link the symbols into the iOS host process. Native runners, target SDK settings, secure storage entitlements, microphone and local network permissions are platform integration work. The web runner builds with flutter build web and only inspects endpoint data offline.
 
 ## Relay and bridge
 
 Run make proto first. Supply NOCT_ACCESS_KEY as a fresh 32-byte random capability in unpadded base64url. Keep it out of logs. Run the server from server/ or set NOCT_SITE to the HTML file. NOCT_DATA defaults to ./data. Health is loopback-only on port 8080. Selfsigned mode prints a new SPKI pin each start. Use only a pin provisioned out of band. Set NOCT_TLS_MODE=acme, NOCT_DOMAIN and NOCT_TURN_HOST with public DNS and TCP 443 for production. The operator must accept the ACME terms before enabling this mode.
 
-Optional NOCT_ECH_CONFIG_FILE and NOCT_ECH_KEY_FILE must refer to a single binary X25519 ECHConfig and its raw private key. Both reload every minute. Keep the public cover name on a valid certificate. Config distribution after login does not bootstrap ECH trust.
+Set NOCT_EXPORT_CONFIG=1 to export a standard Base64 BridgeConfig to NOCT_DATA/client.noct at startup. It includes the access key and available SPKI or ECH data. Transfer this file to the native client privately and enter its contents in the trusted configuration field. Never log or commit it. Protect existing copies even after disabling export. Restarting a development server requires distributing the new pin.
+
+Optional NOCT_ECH_CONFIG_FILE and NOCT_ECH_KEY_FILE must refer to a single binary X25519 ECHConfig and its raw private key. Use a public DNS name with a valid certificate. The client rejects combined IP pinning and ECH. Both files reload every minute. Rotate to a new config ID. The server keeps one previous key in memory for up to 24 hours, until the next rotation or until restart. CONFIG serves the current list after authentication. Refresh trusted bootstrap data separately when keys change.
 
 Compose exposes the Go listener directly. The old HAProxy configuration is unused. Precreate /var/lib/noct writable by UID 65532. Set a filesystem limit with headroom above the logical media quota. Mount a private coturn configuration at /etc/noct/secrets/turn/turnserver.conf based on deploy/turnserver.conf. Configure the actual realm, credentials, external address and firewall. Never expose the plaintext TURN backend. Test allocation and relay traffic from outside the network before deploying.
 

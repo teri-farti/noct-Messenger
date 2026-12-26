@@ -26,6 +26,7 @@ type Vault struct {
 	Decoy      bool
 	generation uint64
 	db         *sql.DB
+	refilled   bool
 }
 
 func (v *Vault) Close() {
@@ -48,6 +49,9 @@ func wrap(pin, key []byte, n byte) []byte {
 	return join(salt, encrypt(k, key, []byte{n}))
 }
 func Create(dir string, mib int, pins [][]byte) ([]byte, error) {
+	return Enroll(dir, mib, pins, false)
+}
+func Enroll(dir string, mib int, pins [][]byte, notes bool) ([]byte, error) {
 	if (mib != 64 && mib != 128) || len(pins) != 3 {
 		return nil, ErrInvalid
 	}
@@ -91,6 +95,9 @@ func Create(dir string, mib int, pins [][]byte) ([]byte, error) {
 			}
 			if v.Decoy {
 				_, err = tx.Exec("INSERT INTO notes(body) VALUES ('Shopping list'), ('Remember to water the plants')")
+				if err == nil && notes {
+					err = save(tx, "next-note", time.Now().Add(7*24*time.Hour).Unix())
+				}
 			}
 			return err
 		})
@@ -269,6 +276,13 @@ CREATE TABLE state(k TEXT PRIMARY KEY, v BLOB NOT NULL);
 CREATE TABLE notes(id INTEGER PRIMARY KEY,body TEXT NOT NULL);
 CREATE TABLE pending_outbox(id BLOB PRIMARY KEY, data BLOB NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE inbox(id BLOB PRIMARY KEY,peer BLOB NOT NULL, data BLOB,expires INTEGER NOT NULL);
+` + historySchema
+const historySchema = `
+CREATE TABLE IF NOT EXISTS scheduled(id INTEGER PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS sent(id BLOB PRIMARY KEY,peer BLOB NOT NULL, data BLOB,expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS recalled(peer BLOB NOT NULL,id BLOB NOT NULL,expires INTEGER NOT NULL,PRIMARY KEY(peer,id));
+CREATE INDEX IF NOT EXISTS received_peer ON inbox(peer,expires);
+CREATE INDEX IF NOT EXISTS sent_peer ON sent(peer,expires);
 `
 
 func useConn(db *sql.DB, fn func(*sqlite.SQLiteConn) error) error {
@@ -319,6 +333,9 @@ func (v *Vault) restore(raw []byte) error {
 		}
 	}
 	_, e = db.Exec("PRAGMA journal_mode=MEMORY; PRAGMA temp_store=MEMORY; PRAGMA mmap_size=0; PRAGMA secure_delete=ON; PRAGMA trusted_schema=OFF;")
+	if e == nil && raw != nil {
+		_, e = db.Exec(historySchema)
+	}
 	return e
 }
 func (v *Vault) Update(fn func(*sql.Tx) error) error {
@@ -330,6 +347,14 @@ func (v *Vault) Update(fn func(*sql.Tx) error) error {
 		return e
 	}
 	defer tx.Rollback()
+	if v.generation != 0 {
+		now := time.Now().UnixMilli()
+		for _, q := range []string{"DELETE FROM inbox WHERE expires<=?", "DELETE FROM sent WHERE expires<=?", "DELETE FROM pending_outbox WHERE expires<=?", "DELETE FROM recalled WHERE expires<=?"} {
+			if _, e = tx.Exec(q, now); e != nil {
+				return e
+			}
+		}
+	}
 	if e = fn(tx); e != nil {
 		return e
 	}
@@ -348,8 +373,34 @@ func (v *Vault) Note(now time.Time) error {
 	return v.Update(func(tx *sql.Tx) error {
 		_, e := tx.Exec("INSERT INTO notes(body) VALUES (?)", "Week of "+now.Format("02 Jan 2006")+" — groceries, laundry, plants")
 		if e == nil {
-			_, e = tx.Exec("DELETE FROM notes WHERE id>2 AND id<=(SELECT max(id)-32 FROM notes)")
+			_, e = tx.Exec(`INSERT INTO scheduled VALUES(last_insert_rowid());
+				DELETE FROM notes WHERE id IN (SELECT id FROM scheduled ORDER BY id DESC LIMIT -1 OFFSET 32);
+				DELETE FROM scheduled WHERE id NOT IN (SELECT id FROM notes);`)
 		}
-		return e
+		if e != nil {
+			return e
+		}
+		return save(tx, "next-note", now.Add(7*24*time.Hour).Unix())
 	})
+}
+
+// Tick never retains a PIN. On the first authorized session after a missed
+// interval, generate one note and start a fresh interval.
+func (v *Vault) Tick(now time.Time) (int64, error) {
+	if v.db == nil || !v.Decoy {
+		return 0, ErrInvalid
+	}
+	var due int64
+	if e := load(v.db, "next-note", &due); errors.Is(e, sql.ErrNoRows) {
+		return 0, nil
+	} else if e != nil {
+		return 0, e
+	}
+	if due <= now.Unix() {
+		if e := v.Note(now); e != nil {
+			return 0, e
+		}
+		return int64(7 * 24 * time.Hour / time.Second), nil
+	}
+	return due - now.Unix(), nil
 }

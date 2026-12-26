@@ -58,8 +58,28 @@ Object? _invoke(Map<String, Object?> request) {
   }
 }
 
-Future<Object?> native(String op, [Map<String, Object?> fields = const {}]) =>
-    Isolate.run(() => _invoke({'op': op, ...fields}));
+int _mount = 0;
+int get currentMount => _mount;
+Future<Object?> _run(Map<String, Object?> request) =>
+    Isolate.run(() => _invoke(request));
+
+/// Bind queued work to the profile that requested it, even if a different
+/// isolate reaches Go after a lock or profile change.
+Future<Object?> native(
+  String op, [
+  Map<String, Object?> fields = const {},
+]) async {
+  if (op == 'lock' || op == 'unlock' || op == 'erase') _mount = 0;
+  final request = {'op': op, ...fields, 'mount': _mount};
+  final result = await _run(request);
+  if (op == 'unlock') {
+    final opened = result as Map;
+    _mount = opened['mount'] as int;
+    return opened['decoy'];
+  }
+  return result;
+}
+
 Future<Uint8List> nativeBytes(
   String op, [
   Map<String, Object?> fields = const {},

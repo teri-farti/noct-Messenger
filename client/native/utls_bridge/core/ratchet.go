@@ -23,6 +23,19 @@ type Session struct {
 	Skipped                                map[string]SkippedKey
 }
 
+func (s *Session) wipe() {
+	if s == nil {
+		return
+	}
+	clear(s.Root)
+	clear(s.Local)
+	clear(s.Send)
+	clear(s.Receive)
+	for _, k := range s.Skipped {
+		clear(k.Key)
+	}
+}
+
 func (s *Session) step() ([]byte, error) {
 	shared, e := dh(s.Local, s.Remote)
 	if e != nil {
@@ -78,6 +91,11 @@ func (s *Session) Decrypt(packet []byte, now time.Time) ([]byte, error) {
 	}
 	body, e := next.open(packet, now)
 	if e == nil {
+		for id, k := range s.Skipped {
+			if _, ok := next.Skipped[id]; !ok {
+				clear(k.Key)
+			}
+		}
 		*s = next
 	}
 	return body, e

@@ -10,7 +10,7 @@ VaultContainer creates one 64 or 128 MiB vault.bin in an existing private direct
 
 Call startup before unlock. Enrollment binds the container to platform secure storage. Attempt and inactivity policies are opt-in. The panic PIN destroys only the primary key wrap and opens the other profile. No primary master key is stored in the OS keychain. Large clock jumps defer expiration until confirmed. The decoy timer requires an authorized decoy session and stops on lock or an error. Secure storage rollback and offline PIN guessing remain possible.
 
-- server/cmd/server and server/cmd/bridge are process entry points. server/internal/mux.Router selects TLS routes, transport.Transport exchanges records, obfuscation.Padder frames them, relay.Queue holds ciphertext, auth.Verifier checks credentials, media.Quota reserves bytes and storage.Store persists state.
+- server/cmd/server and server/cmd/bridge are process entry points. server/internal/mux.Router selects TLS routes, transport.Server handles application records, relay tracks active sessions and storage.Store persists encrypted mailboxes. See auth, media and obfuscation for admission, temporary uploads and framing.
 - proto/ owns wire definitions, server/pkg/proto and client/lib/generated receive generated bindings.
 - client/native/utls_bridge owns cgo. client/lib/core/{crypto,network,storage,audio,media,theme,widgets} owns shared code including Vault and Transport. client/lib/features/{onboarding,chats,calls,bridges,stealth,settings} owns UI.
 - deploy/ targets Debian 13 Trixie, 2 vCPU, 4 GB RAM, 40 GB SSD. One TCP 443 ingress. scripts/ owns tooling. tests/{crypto,e2e,network_chaos,load} owns integration suites.
@@ -23,9 +23,17 @@ The Go server terminates TLS 1.3, serves HTTP/2, upgrades authenticated WebSocke
 
 The schema adds RelayControl and BridgeConfig fields access_key, invite_id, upstream and upstream_spki_sha256. Regenerate both languages. Login signatures cover the server nonce and both identity keys. Mailbox receipt is independent of encrypted read receipts. Storage tests cover concurrent prekey consumption, quota and expiry. Loopback tests exercise HTTP/2, TURN TCP forwarding, WebSocket challenge, delivery and ACK.
 
+## Client runtime
+
+Native Dart runs NoctInvoke in isolates and releases responses with NoctFree. Each operation carries a mount generation. Lock invalidates outstanding work and closes native sockets. The native entry uses the application support directory and exposes enrollment, notes, manual contact verification and text messaging. The browser build exposes the offline configuration inspector and a reduced protection warning. Its WebSocket adapter cannot enforce custom pins, ECH or proxy settings.
+
+MessageEngine serializes delivery via JitteredOutbox. Commit outgoing ratchet state and pending_outbox together. Retry sealed records by delivery ID. Confirm relay receipt after local persistence. Read receipts are opt-in. BridgeManager tries verified invitations on connection failure. Keep BridgeProvisioning private. Forward only its signed BridgeInviteToken to the bridge. ECH targets the inner origin on bridged routes. The uTLS presets use HTTP/1.1 for WebSocket and do not guarantee an exact match to current browsers.
+
+client/lib/providers.dart owns profile, route, contact, message, media, LAN discovery, WebRTC and recording dependencies. The media and call engines are services. Screen integration and device permission setup remain platform work. LocalMesh uses single-hop TCP and DNS-SD discovery. Always pass received envelopes through authenticated message processing. Read docs/PROTOCOL_SPEC.md for chunk and signaling formats.
+
 ## Build and verification
 
-Run make proto, make build-utls, make server-run, make client-run, make lint, make test-all and make clean. See docs/DEVELOPMENT.md. Implemented entry points include server/internal/auth.ValidateBundle and client/native/utls_bridge.NoctProbeTLS.
+Run make lint test-all from the root with a working cgo compiler. It regenerates bindings, builds the host library and relay, then runs the Go race and Flutter tests. See docs/DEVELOPMENT.md. client/test/transport_test.dart launches a loopback relay with fresh keys, checks offline delivery and resumes encrypted uploads. The Go tests cover ECH negotiation and rotation, bridge redemption, nested TLS and TURN allocation through the mux. Device builds, public ACME, live coturn calls, multicast across devices and independent review are separate release checks.
 
 ## Wire field index
 
@@ -38,8 +46,10 @@ Run make proto, make build-utls, make server-run, make client-run, make lint, ma
 - MediaChunkUpload — media_id, index, total, ciphertext
 - MediaKeyDescriptor — media_id, key, nonce_prefix, metadata_stripped, voice
 - VoiceMeta — duration_ms, waveform_48, codec, voice_anonymized
-- CallSignal — call_id, sdp, ice_candidate, force_turn_443, kind, sdp_mid, sdp_mline_index
-- BridgeConfig — host, port, ech_config_list, utls_profile, sni_cover, pinned_spki_sha256
+- CallSignal — call_id, sdp, ice_candidate, force_turn_443, kind, sdp_mid, sdp_mline_index, part, parts
+- BridgeConfig — host, port, ech_config_list, utls_profile, sni_cover, pinned_spki_sha256, access_key, invite_id, upstream, upstream_spki_sha256, access_key_sha256
 - BridgeInviteToken — encoded_config, expires_unix_ms, signature_ed25519
+- BridgeProvisioning — invite, access_key
+- RelayControl — op, id, offset, proof, counter
 - LocalMeshPacket — packet_id, hops_left, sealed_envelope
 - PaddingJitterFrame — delay_ms, padding

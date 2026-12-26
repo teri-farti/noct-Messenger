@@ -64,7 +64,11 @@ func respond(i *Identity, h *pb.PqxdhInitHeader, peer []byte) (*Session, error) 
 }
 
 func combine(h *pb.PqxdhInitHeader, b, ss []byte, pairs ...[]byte) (*Session, error) {
-	ikm := bytes.Repeat([]byte{255}, 32)
+	ikm := make([]byte, 32, 192)
+	for j := range ikm {
+		ikm[j] = 255
+	}
+	defer clear(ikm[:cap(ikm)])
 	if h.OneTimePrekeyId == 0 {
 		pairs = pairs[:6]
 	}
@@ -77,7 +81,6 @@ func combine(h *pb.PqxdhInitHeader, b, ss []byte, pairs ...[]byte) (*Session, er
 		clear(d)
 	}
 	ikm = append(ikm, ss...)
-	defer clear(ikm)
 	t := byte(2)
 	if h.PqOneTime {
 		t = 3

@@ -5,7 +5,9 @@ go 1.26.0
 require github.com/refraction-networking/utls v1.8.2
 
 require (
+	github.com/coder/websocket v1.8.14
 	github.com/mattn/go-sqlite3 v1.14.55
+	golang.org/x/net v0.65.0
 	google.golang.org/protobuf v1.36.10
 )
 

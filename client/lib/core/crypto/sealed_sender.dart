@@ -6,6 +6,8 @@ import 'pqxdh.dart';
 
 class SealedSender {
   const SealedSender();
+  Future<List<int>> sender(SealedEnvelope envelope) =>
+      nativeBytes('sender', {'data': base64Encode(envelope.writeToBuffer())});
   Future<DecryptedPayload?> receive(
     ConfirmedPeer peer,
     SealedEnvelope envelope,

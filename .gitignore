@@ -13,6 +13,9 @@ secrets/
 *.db*
 *.sqlite*
 vault.bin*
+client.noct
+.client-*.tmp
+**/data/acme/
 *.so*
 *.dll
 *.dylib

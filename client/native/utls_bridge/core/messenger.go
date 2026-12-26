@@ -44,7 +44,15 @@ func (v *Vault) identity() (*Identity, error) {
 	e := load(v.db, "keys", &i)
 	if errors.Is(e, sql.ErrNoRows) {
 		fresh := NewIdentity()
-		return fresh, v.Update(func(tx *sql.Tx) error { return save(tx, "keys", fresh) })
+		if err := v.Update(func(tx *sql.Tx) error { return save(tx, "keys", fresh) }); err != nil {
+			fresh.wipe()
+			return nil, err
+		}
+		return fresh, nil
+	}
+	if e != nil {
+		i.wipe()
+		return nil, e
 	}
 	return &i, e
 }
@@ -53,6 +61,7 @@ func (v *Vault) Pair() ([]byte, error) {
 	if e != nil {
 		return nil, e
 	}
+	defer i.wipe()
 	return i.Pair(), nil
 }
 func (v *Vault) Sign(domain string, b []byte) ([]byte, error) {
@@ -63,6 +72,7 @@ func (v *Vault) Sign(domain string, b []byte) ([]byte, error) {
 	if e != nil {
 		return nil, e
 	}
+	defer i.wipe()
 	if domain == "Auth" {
 		b = join(b, i.Pair())
 	}
@@ -73,6 +83,7 @@ func (v *Vault) Bundles() ([][]byte, error) {
 	if e != nil {
 		return nil, e
 	}
+	defer i.wipe()
 	d, p := ids(i.DH), ids(i.PQ)
 	out := make([][]byte, max(len(d), len(p), 1))
 	for j := range out {
@@ -102,9 +113,11 @@ func (v *Vault) Send(peer, bundle, data []byte, expires int64) ([]byte, error) {
 	if e != nil {
 		return nil, e
 	}
+	defer i.wipe()
 	var out []byte
 	e = v.Update(func(tx *sql.Tx) error {
 		var c conversation
+		defer func() { c.Ratchet.wipe() }()
 		e := load(tx, thread(peer), &c)
 		if errors.Is(e, sql.ErrNoRows) {
 			var b pb.PreKeyBundle
@@ -143,6 +156,17 @@ func (v *Vault) Send(peer, bundle, data []byte, expires int64) ([]byte, error) {
 		if _, e = tx.Exec("INSERT INTO pending_outbox VALUES(?,?,?)", p.MessageId, out, expires); e != nil {
 			return e
 		}
+		if d := p.GetDestruct(); d != nil {
+			if len(d.MessageId) != 16 {
+				return ErrInvalid
+			}
+			if _, e = tx.Exec("UPDATE sent SET data=NULL WHERE id=? AND peer=?", d.MessageId, peer); e != nil {
+				return e
+			}
+		}
+		if _, e = tx.Exec("INSERT INTO sent VALUES(?,?,?,?)", p.MessageId, peer, data, expires); e != nil {
+			return e
+		}
 		return save(tx, thread(peer), &c)
 	})
 	if e != nil {
@@ -162,6 +186,7 @@ func (v *Vault) Receive(trusted, data []byte, now time.Time) ([]byte, error) {
 	if e != nil {
 		return nil, e
 	}
+	defer i.wipe()
 	peer, body, e := i.unseal(&env, now)
 	if e != nil || !bytes.Equal(peer, trusted) {
 		return nil, ErrInvalid
@@ -178,6 +203,7 @@ func (v *Vault) Receive(trusted, data []byte, now time.Time) ([]byte, error) {
 			return e
 		}
 		var c conversation
+		defer func() { c.Ratchet.wipe() }()
 		e := load(tx, thread(peer), &c)
 		var h pb.PqxdhInitHeader
 		fresh := errors.Is(e, sql.ErrNoRows)
@@ -202,11 +228,15 @@ func (v *Vault) Receive(trusted, data []byte, now time.Time) ([]byte, error) {
 			return ErrInvalid
 		}
 		if fresh {
+			clear(i.DH[h.OneTimePrekeyId])
 			delete(i.DH, h.OneTimePrekeyId)
 			if h.PqOneTime {
+				clear(i.PQ[h.PqPrekeyId])
 				delete(i.PQ, h.PqPrekeyId)
 			}
+			before := i.Next
 			i.Refill()
+			v.refilled = v.refilled || i.Next != before
 			if e = save(tx, "keys", i); e != nil {
 				return e
 			}
@@ -216,9 +246,25 @@ func (v *Vault) Receive(trusted, data []byte, now time.Time) ([]byte, error) {
 			return e
 		}
 		if d := p.GetDestruct(); d != nil {
+			if len(d.MessageId) != 16 {
+				return ErrInvalid
+			}
+			// A recall can arrive before its target. Keep the tombstone for
+			// the maximum transport lifetime, scoped to this verified peer.
+			if _, e = tx.Exec("INSERT OR REPLACE INTO recalled VALUES(?,?,?)", peer, d.MessageId, now.Add(7*24*time.Hour).UnixMilli()); e != nil {
+				return e
+			}
 			if _, e = tx.Exec("UPDATE inbox SET data=NULL WHERE id=? AND peer=?", d.MessageId, peer); e != nil {
 				return e
 			}
+		}
+		var removed bool
+		if e = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM recalled WHERE peer=? AND id=?)", peer, p.MessageId).Scan(&removed); e != nil {
+			return e
+		}
+		if removed {
+			clear(plain)
+			plain = nil
 		}
 		_, e = tx.Exec("INSERT INTO inbox VALUES(?,?,?,?)", p.MessageId, peer, plain, env.ExpiresUnixMs)
 		return e
@@ -249,11 +295,85 @@ func (v *Vault) Pending() ([][]byte, error) {
 }
 func (v *Vault) Ack(id []byte) error {
 	return v.Update(func(tx *sql.Tx) error {
-		now := time.Now().UnixMilli()
-		if _, e := tx.Exec("DELETE FROM pending_outbox WHERE id=? OR expires<=?", id, now); e != nil {
-			return e
-		}
-		_, e := tx.Exec("DELETE FROM inbox WHERE expires<=?", now)
+		_, e := tx.Exec("DELETE FROM pending_outbox WHERE id=?", id)
 		return e
 	})
+}
+
+func (v *Vault) Refilled() bool { return v.refilled }
+func (v *Vault) Published()     { v.refilled = false }
+
+// Sender returns a signature-verified pair for contact lookup only. Receive
+// still requires a trusted identity and authenticates the ratcheted payload.
+func (v *Vault) Sender(data []byte) ([]byte, error) {
+	var env pb.SealedEnvelope
+	if len(data) > 4090 || proto.Unmarshal(data, &env) != nil {
+		return nil, ErrInvalid
+	}
+	i, e := v.identity()
+	if e != nil {
+		return nil, e
+	}
+	defer i.wipe()
+	peer, _, e := i.unseal(&env, time.Now())
+	return peer, e
+}
+func (v *Vault) History(peer []byte, outgoing bool) ([][]byte, error) {
+	if v.db == nil || len(peer) != 64 {
+		return nil, ErrInvalid
+	}
+	q := "SELECT data FROM inbox WHERE peer=? AND expires>? AND data IS NOT NULL ORDER BY rowid DESC LIMIT 100"
+	if outgoing {
+		q = "SELECT data FROM sent WHERE peer=? AND expires>? AND data IS NOT NULL ORDER BY rowid DESC LIMIT 100"
+	}
+	rows, e := v.db.Query(q, peer, time.Now().UnixMilli())
+	if e != nil {
+		return nil, e
+	}
+	defer rows.Close()
+	out := make([][]byte, 0)
+	for rows.Next() {
+		var raw []byte
+		if e = rows.Scan(&raw); e != nil {
+			return nil, e
+		}
+		out = append(out, raw)
+	}
+	return out, rows.Err()
+}
+func (v *Vault) Notes() ([]string, error) {
+	if v.db == nil {
+		return nil, ErrInvalid
+	}
+	rows, e := v.db.Query("SELECT body FROM notes ORDER BY id DESC LIMIT 40")
+	if e != nil {
+		return nil, e
+	}
+	defer rows.Close()
+	out := make([]string, 0)
+	for rows.Next() {
+		var s string
+		if e = rows.Scan(&s); e != nil {
+			return nil, e
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+func (v *Vault) AddNote(text []byte) error {
+	if len(text) == 0 || len(text) > 4096 {
+		return ErrInvalid
+	}
+	return v.Update(func(tx *sql.Tx) error {
+		_, e := tx.Exec("INSERT INTO notes(body) VALUES(?)", string(text))
+		return e
+	})
+}
+func (v *Vault) HasSession(peer []byte) (bool, error) {
+	if v.db == nil || len(peer) != 64 {
+		return false, ErrInvalid
+	}
+	var exists bool
+	e := v.db.QueryRow("SELECT EXISTS(SELECT 1 FROM state WHERE k=?)", thread(peer)).Scan(&exists)
+	return exists, e
 }
