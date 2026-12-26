@@ -167,6 +167,9 @@ func (v *Vault) Send(peer, bundle, data []byte, expires int64) ([]byte, error) {
 		if _, e = tx.Exec("INSERT INTO sent VALUES(?,?,?,?)", p.MessageId, peer, data, expires); e != nil {
 			return e
 		}
+		if e = indexPayload(tx, &p, peer, true); e != nil {
+			return e
+		}
 		return save(tx, thread(peer), &c)
 	})
 	if e != nil {
@@ -267,6 +270,9 @@ func (v *Vault) Receive(trusted, data []byte, now time.Time) ([]byte, error) {
 			plain = nil
 		}
 		_, e = tx.Exec("INSERT INTO inbox VALUES(?,?,?,?)", p.MessageId, peer, plain, env.ExpiresUnixMs)
+		if e == nil && plain != nil {
+			return indexPayload(tx, &p, peer, false)
+		}
 		return e
 	})
 	if e != nil {

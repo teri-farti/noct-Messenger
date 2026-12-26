@@ -37,6 +37,7 @@ class VaultContainer {
     int? attempts,
     int? days,
     bool activity = false,
+    Map<String, dynamic>? profile,
   }) async {
     try {
       await _exclusive(() async {
@@ -52,6 +53,8 @@ class VaultContainer {
           'pins': pins.map(base64Encode).toList(),
           'size': mib,
           'activity': activity,
+          if (profile != null)
+            'data': base64Encode(utf8.encode(jsonEncode(profile))),
         }) as String;
         await _save(id, p);
       });
@@ -76,7 +79,7 @@ class VaultContainer {
     final raw = await storage.read(key: _name);
     if (raw == null) throw StateError('Missing vault enrollment');
     final state = jsonDecode(raw) as Map;
-    final id = state['id'] as String;
+    final id = await _recover(state);
     var p = PanicController.fromMap(state['policy']);
     final fields = {'dir': directory, 'id': id};
     final now = clock().millisecondsSinceEpoch;
@@ -117,6 +120,66 @@ class VaultContainer {
       rethrow;
     }
   }
+
+  Future<String> _recover(Map state) async {
+    final candidate = state['next'];
+    if (candidate != null &&
+        await native('matches', {'dir': directory, 'id': candidate}) == true)
+      return candidate;
+    return state['id'] as String;
+  }
+
+  Future<Map> _state() async =>
+      jsonDecode((await storage.read(key: _name))!) as Map;
+  Future<PanicController> policy() async =>
+      PanicController.fromMap((await _state())['policy']);
+  Future<void> setPolicy(int? attempts, int? days) => _exclusive(() async {
+    final state = await _state();
+    if (await native('primary') != true) throw StateError('Primary required');
+    final p = PanicController.fromMap(state['policy']);
+    await _save(
+      await _recover(state),
+      PanicController(
+        attempts: attempts,
+        days: days,
+        lastReal: p.lastReal,
+        observed: p.observed,
+        failures: p.failures,
+        suspect: p.suspect,
+      ),
+    );
+  });
+  Future<void> replacePin(int index, Uint8List old, Uint8List next) async {
+    try {
+      await _exclusive(() async {
+        final state = await _state();
+        final id = await _recover(state);
+        final candidate = await native('stagePin', {
+          'size': index,
+          'pins': [base64Encode(old), base64Encode(next)],
+        });
+        // Either binding remains recoverable if the app stops across the file write.
+        await storage.write(
+          key: _name,
+          value: jsonEncode({...state, 'id': id, 'next': candidate}),
+        );
+        await native('commitPin', {'id': candidate});
+        await _save(
+          candidate as String,
+          PanicController.fromMap(state['policy']),
+        );
+      });
+    } finally {
+      secureZero(old);
+      secureZero(next);
+    }
+  }
+
+  Future<Map<String, dynamic>> shell() async =>
+      jsonDecode(await storage.read(key: '$_name.shell') ?? '{}')
+          as Map<String, dynamic>;
+  Future<void> saveShell(Map<String, dynamic> value) =>
+      storage.write(key: '$_name.shell', value: jsonEncode(value));
 
   Future<void> lock() async {
     await native('lock');

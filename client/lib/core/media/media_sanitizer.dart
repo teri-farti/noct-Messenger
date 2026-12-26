@@ -1,5 +1,7 @@
 import 'dart:convert';
-import 'dart:isolate';
+
+import '../worker.dart';
+
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
@@ -12,7 +14,7 @@ class SanitizedImage {
 
 class MediaSanitizer {
   const MediaSanitizer();
-  Future<SanitizedImage> sanitize(Uint8List input) => Isolate.run(() {
+  Future<SanitizedImage> sanitize(Uint8List input) => runWorker(() {
     if (input.isEmpty || input.length > 32 << 20)
       throw const FormatException('Image size');
     img.Decoder.defaultMaxPixels = 24000000;

@@ -25,11 +25,11 @@ The schema adds RelayControl and BridgeConfig fields access_key, invite_id, upst
 
 ## Client runtime
 
-Native Dart runs NoctInvoke in isolates and releases responses with NoctFree. Each operation carries a mount generation. Lock invalidates outstanding work and closes native sockets. The native entry uses the application support directory and exposes enrollment, notes, manual contact verification and text messaging. The browser build exposes the offline configuration inspector and a reduced protection warning. Its WebSocket adapter cannot enforce custom pins, ECH or proxy settings.
+Native Dart runs NoctInvoke in isolates and releases responses with NoctFree. Each operation carries a mount generation. Lock invalidates outstanding work and closes native sockets. The native entry uses the application support directory and exposes enrollment, notes, manual contact verification and text messaging. The browser build supports an ephemeral profile, an offline configuration inspector and a reduced protection warning. Its WebSocket adapter cannot enforce custom pins, ECH or proxy settings.
 
 MessageEngine serializes delivery via JitteredOutbox. Commit outgoing ratchet state and pending_outbox together. Retry sealed records by delivery ID. Confirm relay receipt after local persistence. Read receipts are opt-in. BridgeManager tries verified invitations on connection failure. Keep BridgeProvisioning private. Forward only its signed BridgeInviteToken to the bridge. ECH targets the inner origin on bridged routes. The uTLS presets use HTTP/1.1 for WebSocket and do not guarantee an exact match to current browsers.
 
-client/lib/providers.dart owns profile, route, contact, message, media, LAN discovery, WebRTC and recording dependencies. The media and call engines are services. Screen integration and device permission setup remain platform work. LocalMesh uses single-hop TCP and DNS-SD discovery. Always pass received envelopes through authenticated message processing. Read docs/PROTOCOL_SPEC.md for chunk and signaling formats.
+client/lib/providers.dart owns profile, route, contact, message, media, LAN discovery, WebRTC and recording dependencies. The media and call engines are mounted by the chat and call screens. Test permissions and routing on each device. LocalMesh uses single-hop TCP and DNS-SD discovery. Always pass received envelopes through authenticated message processing. Read docs/PROTOCOL_SPEC.md for chunk and signaling formats.
 
 ## Build and verification
 
@@ -59,3 +59,11 @@ Run make lint test-all from the root with a working cgo compiler. It regenerates
 NoctTheme caches the dark, black and light palettes. LayoutSize switches at 720 and 1080 logical pixels. Keep animated surfaces local to repaint boundaries and honor reduced motion. SafetyGridWidget is a visual aid. Compare the full native safety number out of band. The web banner uses the conditional transport flag and links to GitHub releases.
 
 Run python scripts/generate_assets.py with resvg-py and Pillow to rebuild the launcher PNGs, multi-resolution ICOs and web icons from assets/vectors. Run flutter test test/graphics_test.dart in client for a widget smoke test. Measure frame times in profile mode on target hardware.
+
+## Adaptive messenger
+
+NativeEntry owns a separate Navigator and ScaffoldMessenger per unlock. HomeShell drives real providers, listens to authenticated relay and LAN events and owns keyboard shortcuts. The Web entry creates a temporary Go WASM worker and terminates it at logout. It cannot mount a native vault. Run python scripts/build_web_core.py after binding generation and node scripts/test_web_core.cjs before packaging the Web client.
+
+Touch samples optionally supplement the native RNG during enrollment. Absent secondary PINs use random setup credentials retained only inside the encrypted primary profile until assignment. StagePIN checks the previous slot PIN without mounting it. Secure storage holds both possible bindings during replacement. A torn write within a wrap can still damage it. Profile preferences, verified contacts and TURN credentials live inside the mounted snapshot. Shell choices live in platform storage. The note scheduler can be changed inside an authorized second session. A sequence cursor reads 50 messages per page, including expiry. An accepted IP endpoint needs a trusted SPKI pin. Signed bridge invitations are single use and held in session memory only.
+
+Voice messages use mono 16 kHz PCM, optional pitch/formant shift, then 20 ms Opus frames with uint16 big-endian lengths. The shift also changes duration. Never promise speaker anonymity. Linux and macOS need a loadable libopus. Re-encode images before preview. The relay removes completed downloads. The open chat keeps at most four attachments in RAM. Device media pickers and audio plugins have their own cache lifetimes. Review them before deployment.

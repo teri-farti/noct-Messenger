@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../network/route_status.dart';
@@ -46,7 +47,7 @@ class _BeaconState extends State<NetworkBeaconWidget>
   Widget build(BuildContext context) {
     final (label, color) = switch (widget.status) {
       RouteStatus.direct => (
-        'Прямое соединение · uTLS',
+        kIsWeb ? 'WebSocket · TLS' : 'Прямое соединение · uTLS',
         const Color(0xff29bd82),
       ),
       RouteStatus.bridge => ('Мост', const Color(0xff469bff)),

@@ -60,7 +60,7 @@ final eventsProvider = StreamProvider(
 final mediaProvider = Provider((ref) => const MediaTransferService());
 typedef CallOptions = ({
   ConfirmedPeer peer,
-  TurnAccount turn,
+  TurnAccount? turn,
   bool relay,
   List<int>? callId,
 });

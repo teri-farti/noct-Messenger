@@ -42,6 +42,7 @@ class _NoctState extends ConsumerState<Noct> {
     theme: NoctTheme.of(ref.watch(appearanceProvider)),
     home: platformHome(
       Scaffold(
+        appBar: AppBar(),
         body: Center(
           child: SizedBox(
             width: 420,
@@ -51,7 +52,7 @@ class _NoctState extends ConsumerState<Noct> {
               children: [
                 const Text('Noct', style: TextStyle(fontSize: 36)),
                 const WebThreatModelBanner(),
-                const Text('Offline bridge inspector · Unverified data'),
+                const Text('Просмотр конфигурации • без проверки подлинности'),
                 const SizedBox(height: 24),
                 TextField(
                   decoration: const InputDecoration(

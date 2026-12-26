@@ -36,20 +36,30 @@ void main() {
           child: MaterialApp(home: NativeEntry(directory: dir.path)),
         ),
       );
-      await waitFor('Create vault');
-      for (var j = 0; j < 3; j++) {
-        await tester.enterText(find.byType(TextField).at(j), 'test-pin-$j');
+      await waitFor('Создать ключи PQXDH');
+      await tester.enterText(find.byType(TextField).first, 'Локальное имя');
+      await tester.tap(find.text('Создать ключи PQXDH'));
+      await waitFor('Создать хранилище');
+      await tester.tap(find.text('Ложный и тревожный PIN'));
+      await tester.pumpAndSettle();
+      for (var j = 0; j < 4; j++) {
+        await tester.enterText(
+          find.byType(TextField).at(j),
+          ['123456', '123456', '234567', '345678'][j],
+        );
       }
-      await tester.tap(find.text('Create vault'));
-      await waitFor('Unlock vault');
-      await tester.enterText(find.byType(TextField), 'test-pin-1');
-      await tester.tap(find.text('Unlock vault'));
+      await tester.ensureVisible(find.text('Создать хранилище'));
+      await tester.tap(find.text('Создать хранилище'));
+      await waitFor('Открыть');
+      await tester.enterText(find.byType(TextField), '234567');
+      await tester.tap(find.text('Открыть'));
       await waitFor('Shopping list');
-      await tester.enterText(find.byType(TextField), 'My groceries');
+      await tester.enterText(find.byType(TextField).last, 'My groceries');
+      await tester.pump();
       await tester.tap(find.byIcon(Icons.add));
       await waitFor('My groceries');
-      await tester.tap(find.byIcon(Icons.lock_outline));
-      await waitFor('Unlock vault');
+      await tester.tap(find.byIcon(Icons.lock_outline).last);
+      await waitFor('Открыть');
       await tester.runAsync(
         () async => Future<void>.delayed(const Duration(milliseconds: 100)),
       );

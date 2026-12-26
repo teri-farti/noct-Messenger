@@ -40,3 +40,4 @@ __pycache__/
 /server/server
 /server/bridge
 /client/native/utls_bridge/utls_bridge
+/client/web/runtime/

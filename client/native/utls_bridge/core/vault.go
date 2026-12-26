@@ -2,14 +2,13 @@ package core
 
 import (
 	"bytes"
-	"context"
+
 	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
 	"time"
 
-	sqlite "github.com/mattn/go-sqlite3"
 	"golang.org/x/crypto/argon2"
 )
 
@@ -27,6 +26,7 @@ type Vault struct {
 	generation uint64
 	db         *sql.DB
 	refilled   bool
+	staged     *replacement
 }
 
 func (v *Vault) Close() {
@@ -52,6 +52,12 @@ func Create(dir string, mib int, pins [][]byte) ([]byte, error) {
 	return Enroll(dir, mib, pins, false)
 }
 func Enroll(dir string, mib int, pins [][]byte, notes bool) ([]byte, error) {
+	return EnrollPrepared(dir, mib, pins, notes, nil, nil)
+}
+func EnrollPrepared(dir string, mib int, pins [][]byte, notes bool, p *Provisioning, profile []byte) ([]byte, error) {
+	if len(profile) > 256<<10 {
+		return nil, ErrInvalid
+	}
 	if (mib != 64 && mib != 128) || len(pins) != 3 {
 		return nil, ErrInvalid
 	}
@@ -92,6 +98,16 @@ func Enroll(dir string, mib int, pins [][]byte, notes bool) ([]byte, error) {
 			_, err := tx.Exec(schema)
 			if err != nil {
 				return err
+			}
+			if !v.Decoy {
+				if p != nil && p.identity != nil {
+					if err = save(tx, "keys", p.identity); err != nil {
+						return err
+					}
+				}
+				if len(profile) > 0 {
+					return save(tx, "ui-v1", profile)
+				}
 			}
 			if v.Decoy {
 				_, err = tx.Exec("INSERT INTO notes(body) VALUES ('Shopping list'), ('Remember to water the plants')")
@@ -244,32 +260,6 @@ func (v *Vault) readBank(n int) ([]byte, uint64, error) {
 	raw, e := decrypt(v.key, body, join(ad, meta[:8]))
 	return raw, be.Uint64(meta), e
 }
-func (v *Vault) flush() error {
-	var raw []byte
-	e := useConn(v.db, func(c *sqlite.SQLiteConn) error { var err error; raw, err = c.Serialize(""); return err })
-	if e != nil {
-		return e
-	}
-	defer clear(raw)
-	v.generation++
-	off, size, ad := v.bank(int(v.generation % 2))
-	if int64(len(raw)+40+descriptor) > size {
-		return errors.New("profile full")
-	}
-	gen := be.AppendUint64(nil, v.generation)
-	body := encrypt(v.key, raw, join(ad, gen))
-	if _, e = v.file.WriteAt(body, off+descriptor); e != nil {
-		return e
-	}
-	if e = v.file.Sync(); e != nil {
-		return e
-	}
-	h := encrypt(v.key, join(gen, u32(uint32(len(body))), digest(body)), ad)
-	if _, e = v.file.WriteAt(h, off); e != nil {
-		return e
-	}
-	return v.file.Sync()
-}
 
 const schema = `
 CREATE TABLE state(k TEXT PRIMARY KEY, v BLOB NOT NULL);
@@ -283,61 +273,8 @@ CREATE TABLE IF NOT EXISTS sent(id BLOB PRIMARY KEY,peer BLOB NOT NULL, data BLO
 CREATE TABLE IF NOT EXISTS recalled(peer BLOB NOT NULL,id BLOB NOT NULL,expires INTEGER NOT NULL,PRIMARY KEY(peer,id));
 CREATE INDEX IF NOT EXISTS received_peer ON inbox(peer,expires);
 CREATE INDEX IF NOT EXISTS sent_peer ON sent(peer,expires);
-`
+` + timelineSchema
 
-func useConn(db *sql.DB, fn func(*sqlite.SQLiteConn) error) error {
-	c, e := db.Conn(context.Background())
-	if e != nil {
-		return e
-	}
-	defer c.Close()
-	return c.Raw(func(raw any) error { return fn(raw.(*sqlite.SQLiteConn)) })
-}
-func (v *Vault) restore(raw []byte) error {
-	db, e := sql.Open("sqlite3", ":memory:")
-	if e != nil {
-		return e
-	}
-	db.SetMaxOpenConns(1)
-	v.db = db
-	if raw != nil {
-		// sqlite3_deserialize in this driver has a fixed buffer. Copy to a
-		// growable in-memory DB using SQLite's backup API before making writes.
-		src, e := sql.Open("sqlite3", ":memory:")
-		if e != nil {
-			return e
-		}
-		defer src.Close()
-		e = useConn(src, func(from *sqlite.SQLiteConn) error {
-			if e := from.Deserialize(raw, ""); e != nil {
-				return e
-			}
-			return useConn(db, func(to *sqlite.SQLiteConn) error {
-				b, e := to.Backup("main", from, "main")
-				if e != nil {
-					return e
-				}
-				done, e := b.Step(-1)
-				end := b.Finish()
-				if e != nil {
-					return e
-				}
-				if !done {
-					return ErrInvalid
-				}
-				return end
-			})
-		})
-		if e != nil {
-			return e
-		}
-	}
-	_, e = db.Exec("PRAGMA journal_mode=MEMORY; PRAGMA temp_store=MEMORY; PRAGMA mmap_size=0; PRAGMA secure_delete=ON; PRAGMA trusted_schema=OFF;")
-	if e == nil && raw != nil {
-		_, e = db.Exec(historySchema)
-	}
-	return e
-}
 func (v *Vault) Update(fn func(*sql.Tx) error) error {
 	if v.db == nil {
 		return ErrInvalid

@@ -9,7 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
-	"time"
+
 	"unsafe"
 
 	"github.com/teri-farti/noct-Messenger/client/native/utls_bridge/core"
@@ -17,20 +17,8 @@ import (
 
 var vaultMu sync.Mutex
 var active *core.Vault
+var pending *core.Provisioning
 var mount uint64
-
-type request struct {
-	Activity                    bool
-	Mount                       uint64
-	Proxy                       string
-	Invite                      []byte
-	Handle                      int64
-	Op, Dir                     string
-	Size                        int
-	ID, Pin, Peer, Bundle, Data []byte
-	Pins                        [][]byte
-	Expires                     int64
-}
 
 func dispatch(r *request) (any, error) {
 	if r.Op == "work" {
@@ -55,10 +43,22 @@ func dispatch(r *request) (any, error) {
 		}
 	}
 	switch r.Op {
-	case "lock":
+	case "lock", "cancelSetup":
+		pending.Clear()
+		pending = nil
 		return true, nil
+	case "prepare":
+		if active != nil {
+			return nil, core.ErrInvalid
+		}
+		pending.Clear()
+		pending = core.Prepare(r.Data)
+		return true, nil
+	case "matches":
+		return core.Matches(r.Dir, r.ID), nil
 	case "create":
-		return core.Enroll(r.Dir, r.Size, r.Pins, r.Activity)
+		defer func() { pending.Clear(); pending = nil }()
+		return core.EnrollPrepared(r.Dir, r.Size, r.Pins, r.Activity, pending, r.Data)
 	case "erase":
 		return true, core.ErasePrimary(r.Dir, r.ID)
 	case "unlock":
@@ -72,48 +72,7 @@ func dispatch(r *request) (any, error) {
 	if active == nil || r.Mount != mount {
 		return nil, core.ErrInvalid
 	}
-	switch r.Op {
-	case "pair":
-		return active.Pair()
-	case "sender":
-		return active.Sender(r.Data)
-	case "refilled":
-		return active.Refilled(), nil
-	case "published":
-		active.Published()
-		return true, nil
-	case "inbox", "sent":
-		return active.History(r.Peer, r.Op == "sent")
-	case "notes":
-		return active.Notes()
-	case "addNote":
-		return true, active.AddNote(r.Data)
-	case "hasSession":
-		return active.HasSession(r.Peer)
-	case "bundles":
-		return active.Bundles()
-	case "Auth", "Invite":
-		return active.Sign(r.Op, r.Data)
-	case "safety":
-		p, e := active.Pair()
-		if e != nil {
-			return nil, e
-		}
-		return core.SafetyNumber(p, r.Peer)
-	case "send":
-		return active.Send(r.Peer, r.Bundle, r.Data, r.Expires)
-	case "receive":
-		return active.Receive(r.Peer, r.Data, time.Now())
-	case "pending":
-		return active.Pending()
-	case "ack":
-		return true, active.Ack(r.ID)
-	case "note":
-		return true, active.Note(time.Now())
-	case "tick":
-		return active.Tick(time.Now())
-	}
-	return nil, core.ErrInvalid
+	return mounted(active, r)
 }
 
 //export NoctInvoke

@@ -15,7 +15,7 @@ The hook scans staged snapshots locally and checks Go, Dart and proto formatting
 
 Native tests load build/libnoct.dll, libnoct.so or libnoct.dylib. The Makefile exports NOCT_LIBRARY and NOCT_SERVER as absolute paths and builds both for tests. The loopback relay also requires local port 8080. For manual checks run go test -race ./... in each Go module and flutter test and dart analyze from client with the same variables. Use a compiler supporting the Go race runtime.
 
-The native entry uses path_provider for vault.bin. Exclude its directory from backups. Package the c-shared library alongside the host runner or use MODE=c-archive and link the symbols into the iOS host process. Native runners, target SDK settings, secure storage entitlements, microphone and local network permissions are platform integration work. The web runner builds with flutter build web and only inspects endpoint data offline.
+The native entry uses path_provider for vault.bin. Exclude its directory from backups. Package the c-shared library alongside the host runner or use MODE=c-archive and link the symbols into the iOS host process. Native runners, target SDK settings, secure storage entitlements, microphone and local network permissions are platform integration work. For browser sessions run python scripts/build_web_core.py after make proto, then node scripts/test_web_core.cjs and flutter build web from client (run the scripts from the repo root). Serve the complete build including the runtime directory. The worker uses Go WebAssembly with an in-memory SQL.js database. The build downloads SQL.js with a pinned digest.
 
 ## Relay and bridge
 

@@ -65,7 +65,8 @@ String relaySdp(String sdp) {
 
 class CallEngine {
   final MessageEngine messages;
-  final TurnAccount turn;
+  final TurnAccount? turn;
+  bool _closed = false;
   final ConfirmedPeer peer;
   final bool hideIp;
   final List<int> id;
@@ -89,9 +90,16 @@ class CallEngine {
   // Only invoked after local user consent, including for incoming offers.
   Future<void> start({required bool caller}) async {
     if (_connection != null) throw StateError('Already started');
-    final pc = _connection = await createPeerConnection(
-      turn.configuration(hideIp),
+    if (_closed || hideIp && turn == null) throw StateError('Check TURN');
+    final pc = await createPeerConnection(
+      turn?.configuration(hideIp) ?? {'iceServers': []},
     );
+    if (_closed) {
+      await pc.close();
+      await pc.dispose();
+      return;
+    }
+    _connection = pc;
     try {
       pc.onTrack = (e) {
         if (e.streams.isNotEmpty && !_audio.isClosed)
@@ -115,10 +123,18 @@ class CallEngine {
           }),
         );
       };
-      final stream = _microphone = await navigator.mediaDevices.getUserMedia({
+      final stream = await navigator.mediaDevices.getUserMedia({
         'audio': true,
         'video': false,
       });
+      if (_closed) {
+        for (final t in stream.getTracks()) {
+          await t.stop();
+        }
+        await stream.dispose();
+        return;
+      }
+      _microphone = stream;
       for (final track in stream.getAudioTracks()) {
         await pc.addTrack(track, stream);
       }
@@ -132,7 +148,7 @@ class CallEngine {
   Future<void> _emit(CallSignal s) async {
     s.callId = id;
     s.forceTurn443 = hideIp;
-    await messages.signal(peer, s);
+    if (!_closed) await messages.signal(peer, s);
   }
 
   Future<void> _local(RTCSessionDescription description, Kind kind) async {
@@ -219,7 +235,44 @@ class CallEngine {
     }
   }
 
+  void mute(bool value) {
+    for (final track in _microphone?.getAudioTracks() ?? <MediaStreamTrack>[]) {
+      track.enabled = !value;
+    }
+  }
+
+  Future<(String, String)> metrics() async {
+    final stats = await _connection?.getStats() ?? <StatsReport>[];
+    String route = hideIp ? 'TURN/443 Anonymous Relay' : 'Поиск маршрута';
+    String latency = '—', loss = '—';
+    for (final r in stats) {
+      if (r.type == 'inbound-rtp')
+        loss = r.values['packetsLost']?.toString() ?? '—';
+      if (r.type != 'candidate-pair' ||
+          r.values['state'] != 'succeeded' ||
+          r.values['nominated'] != true)
+        continue;
+      final rtt = r.values['currentRoundTripTime'];
+      if (rtt is num) latency = '${(rtt * 1000).round()} мс';
+      final candidates = stats
+          .where(
+            (s) =>
+                s.id == r.values['localCandidateId'] ||
+                s.id == r.values['remoteCandidateId'],
+          )
+          .toList();
+      if (candidates.any((c) => c.values['candidateType'] == 'relay')) {
+        route = 'TURN/443 Anonymous Relay';
+      } else if (!hideIp && candidates.length == 2) {
+        route = 'Direct P2P';
+      }
+    }
+    return (route, 'RTT  $latency     •     Потери  $loss');
+  }
+
   Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
     final pc = _connection;
     _connection = null;
     if (pc != null) {

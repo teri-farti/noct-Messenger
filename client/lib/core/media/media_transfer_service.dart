@@ -1,4 +1,5 @@
-import 'dart:isolate';
+import '../worker.dart';
+
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -75,26 +76,37 @@ class MediaTransferService {
   const MediaTransferService();
   Future<Upload> preparePhoto(Uint8List input) async {
     final clean = await const MediaSanitizer().sanitize(input);
-    return Isolate.run(() async {
+    return prepareClean(clean);
+  }
+
+  Future<Upload> prepareClean(SanitizedImage clean) =>
+      _encrypt(clean.id, clean.bytes, null);
+  Future<Upload> prepareVoice(Uint8List id, Uint8List data, VoiceMeta meta) =>
+      _encrypt(id, data, meta);
+  Future<Upload> _encrypt(Uint8List id, Uint8List data, VoiceMeta? voice) {
+    if (id.length != 16 || data.isEmpty)
+      throw ArgumentError('Empty attachment');
+    return runWorker(() async {
       final cipher = Xchacha20.poly1305Aead();
       final random = Random.secure();
       Uint8List randomBytes(int n) =>
           Uint8List.fromList(List.generate(n, (_) => random.nextInt(256)));
       final d = MediaKeyDescriptor(
-        mediaId: clean.id,
+        mediaId: id,
+        voice: voice,
         key: randomBytes(32),
         noncePrefix: randomBytes(16),
-        metadataStripped: true,
+        metadataStripped: voice == null,
       );
-      final total = (clean.bytes.length + _size - 1) ~/ _size;
+      final total = (data.length + _size - 1) ~/ _size;
       if (total > 65536) throw const FormatException('Image too large');
       final chunks = <MediaChunkUpload>[];
       for (int j = 0; j < total; j++) {
         final box = await cipher.encrypt(
           Uint8List.sublistView(
-            clean.bytes,
+            data,
             j * _size,
-            min((j + 1) * _size, clean.bytes.length),
+            min((j + 1) * _size, data.length),
           ),
           secretKey: SecretKey(d.key),
           nonce: _nonce(d, j),
@@ -116,7 +128,7 @@ class MediaTransferService {
   static Future<Uint8List> openChunk(
     MediaKeyDescriptor d,
     MediaChunkUpload c,
-  ) => Isolate.run(() async {
+  ) => runWorker(() async {
     if (!listEquals(c.mediaId, d.mediaId) ||
         c.ciphertext.length < 16 ||
         c.ciphertext.length > 3900 ||

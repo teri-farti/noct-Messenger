@@ -1,3 +1,5 @@
+//go:build !js
+
 package main
 
 import (
@@ -10,7 +12,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
-	"math/bits"
+
 	"net"
 	"net/http"
 	"net/url"
@@ -31,23 +33,6 @@ import (
 
 var errTrust = errors.New("connection rejected")
 var errNetwork = errors.New("network unavailable")
-
-func solve(r *request) (uint64, error) {
-	if len(r.Data) != 32 || len(r.Peer) != 64 || r.Size < 1 || r.Size > 22 {
-		return 0, errTrust
-	}
-	var b [104]byte
-	copy(b[:], r.Data)
-	copy(b[32:], r.Peer)
-	for n := uint64(0); n < 1<<27; n++ {
-		binary.BigEndian.PutUint64(b[96:], n)
-		out := sha256.Sum256(b[:])
-		if bits.LeadingZeros32(binary.BigEndian.Uint32(out[:])) >= r.Size {
-			return n, nil
-		}
-	}
-	return 0, errTrust
-}
 
 func tcp(ctx context.Context, address, via string) (net.Conn, error) {
 	d := &net.Dialer{Timeout: 2 * time.Second}

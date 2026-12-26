@@ -35,6 +35,7 @@ class MessageEngine {
     BridgeConfig config,
     Future<ConfirmedPeer?> Function(List<int> identityPair) resolve, {
     String? proxy,
+    bool bridgeOnly = false,
   }) async {
     final mount = currentMount;
     if (mount == 0) throw StateError('Vault locked');
@@ -45,7 +46,11 @@ class MessageEngine {
     while (running()) {
       RelayClient? active;
       try {
-        final socket = await routes.connect(config, proxy: proxy);
+        final socket = await routes.connect(
+          config,
+          proxy: proxy,
+          bridgeOnly: bridgeOnly,
+        );
         if (!running()) {
           await socket.close();
           return;
@@ -126,23 +131,35 @@ class MessageEngine {
     if (p != null) _events.add((peer, p));
   }
 
+  Future<void> Function(SealedEnvelope item)? broadcast;
   Future<SealedEnvelope> _send(
     ConfirmedPeer peer,
     DecryptedPayload p,
     Duration ttl,
   ) async {
+    final mount = currentMount;
+    if (mount == 0) throw StateError('Locked');
     final now = DateTime.now();
     if (ttl <= Duration.zero || ttl > const Duration(days: 7))
       throw ArgumentError('TTL');
     p.messageId = const Uuid().v4obj().toBytes();
     p.sentUnixMs = Int64(now.millisecondsSinceEpoch);
     if (peer.firstBundle == null && !await outbox.db.hasSession(peer.pair)) {
+      if (currentMount != mount) throw StateError('Profile changed');
       final bundle = await relay.lookup(peer.pair);
       if (bundle == null) throw StateError('No published keys');
       peer = ConfirmedPeer(peer.pair, firstBundle: bundle);
     }
+    if (currentMount != mount) throw StateError('Profile changed');
     final item = await const DoubleRatchet().enqueue(peer, p, now.add(ttl));
+    if (currentMount != mount) throw StateError('Profile changed');
     _flush();
+    if (broadcast != null)
+      unawaited(
+        broadcast!(item).catchError((Object e) {
+          if (!_events.isClosed) _events.addError(e);
+        }),
+      );
     return item;
   }
 
@@ -155,12 +172,9 @@ class MessageEngine {
       _send(peer, DecryptedPayload(call: signal), const Duration(minutes: 2));
   Future<SealedEnvelope> media(
     ConfirmedPeer peer,
-    MediaKeyDescriptor descriptor,
-  ) => _send(
-    peer,
-    DecryptedPayload(media: descriptor),
-    const Duration(hours: 48),
-  );
+    MediaKeyDescriptor descriptor, {
+    Duration ttl = const Duration(hours: 48),
+  }) => _send(peer, DecryptedPayload(media: descriptor), ttl);
   Future<SealedEnvelope> destroy(ConfirmedPeer peer, List<int> id) => _send(
     peer,
     DecryptedPayload(destruct: SelfDestructSignal(messageId: id)),
