@@ -53,3 +53,9 @@ Run make lint test-all from the root with a working cgo compiler. It regenerates
 - RelayControl — op, id, offset, proof, counter
 - LocalMeshPacket — packet_id, hops_left, sealed_envelope
 - PaddingJitterFrame — delay_ms, padding
+
+## UI foundations
+
+NoctTheme caches the dark, black and light palettes. LayoutSize switches at 720 and 1080 logical pixels. Keep animated surfaces local to repaint boundaries and honor reduced motion. SafetyGridWidget is a visual aid. Compare the full native safety number out of band. The web banner uses the conditional transport flag and links to GitHub releases.
+
+Run python scripts/generate_assets.py with resvg-py and Pillow to rebuild the launcher PNGs, multi-resolution ICOs and web icons from assets/vectors. Run flutter test test/graphics_test.dart in client for a widget smoke test. Measure frame times in profile mode on target hardware.

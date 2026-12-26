@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 144"><g fill="none" stroke="#828cfc" stroke-linecap="round" stroke-linejoin="round" stroke-width="3">
+<ellipse cx="110" cy="72" rx="90" ry="33" transform="rotate(-22 110 72)" opacity=".4"/>
+<circle cx="110" cy="72" r="63" stroke-dasharray="2 8" opacity=".55"/>
+<path d="M26 40h10m-5-5v10m149 58h12m-6-6v12" stroke="#53c6bd"/><circle cx="173" cy="23" r="3" fill="#828cfc"/>
+<path d="m110 24 39 15v28q0 30-39 52-39-22-39-52V39z" fill="#242b52"/><path stroke="#66dbd1" stroke-width="6" d="m92 70 13 13 25-28"/></g></svg>

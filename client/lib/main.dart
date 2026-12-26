@@ -4,7 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'generated/bridge.pb.dart';
-import 'core/network/stealth_client.dart' show isReducedThreatModel;
+import 'core/theme/noct_theme.dart';
+import 'core/widgets/web_threat_model_banner.dart';
 import 'features/onboarding/browser_entry.dart'
     if (dart.library.io) 'features/onboarding/native_entry.dart';
 
@@ -25,19 +26,20 @@ String inspectBridge(String value) {
   return 'Incomplete configuration';
 }
 
-class Noct extends StatefulWidget {
+class Noct extends ConsumerStatefulWidget {
   const Noct({super.key});
 
   @override
-  State<Noct> createState() => _NoctState();
+  ConsumerState<Noct> createState() => _NoctState();
 }
 
-class _NoctState extends State<Noct> {
+class _NoctState extends ConsumerState<Noct> {
   String result = '';
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    theme: ThemeData.dark(useMaterial3: true),
+    debugShowCheckedModeBanner: false,
+    theme: NoctTheme.of(ref.watch(appearanceProvider)),
     home: platformHome(
       Scaffold(
         body: Center(
@@ -48,10 +50,7 @@ class _NoctState extends State<Noct> {
               padding: const EdgeInsets.all(24),
               children: [
                 const Text('Noct', style: TextStyle(fontSize: 36)),
-                if (isReducedThreatModel)
-                  const Text(
-                    'Web protection is limited. The browser controls TLS. Native pinning, secure vault and panic erasure are unavailable.',
-                  ),
+                const WebThreatModelBanner(),
                 const Text('Offline bridge inspector · Unverified data'),
                 const SizedBox(height: 24),
                 TextField(

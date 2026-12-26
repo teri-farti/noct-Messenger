@@ -5,7 +5,8 @@ import '../../features/bridges/bridge_share_service.dart';
 import '../../generated/bridge.pb.dart';
 import 'stealth_client.dart';
 
-enum RouteStatus { direct, bridge, localMesh, reconnecting, offline }
+import 'route_status.dart';
+export 'route_status.dart';
 
 class BridgeManager {
   final _changes = StreamController<RouteStatus>.broadcast();
