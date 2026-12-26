@@ -13,7 +13,7 @@ import 'media_sanitizer.dart';
 const _size = 3884;
 List<int> _nonce(MediaKeyDescriptor d, int index) => [
   ...d.noncePrefix,
-  ...(ByteData(8)..setUint64(0, index)).buffer.asUint8List(),
+  ...(ByteData(8)..setUint32(4, index)).buffer.asUint8List(),
 ];
 List<int> _ad(MediaKeyDescriptor d, int index, int total) => [
   ...d.mediaId,

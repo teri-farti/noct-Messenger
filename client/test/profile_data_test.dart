@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noct/core/audio/voice_codec.dart';
@@ -76,4 +77,25 @@ void main() {
     expect(out[1], 125);
     expect(out[4], 500);
   });
+  test('Opus frame stream round trips with 48 measured levels', () async {
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(paths, (call) async {
+      expect(call.method, 'getTemporaryDirectory');
+      return Directory('build').absolute.path;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+    final samples = Int16List.fromList(
+      List.generate(16000, (i) => (i * 221) % 24000 - 12000),
+    );
+    final clip = await encodeVoice(samples.buffer.asUint8List(), true);
+    expect(clip.meta.waveform48.length, 48);
+    expect(clip.meta.waveform48.any((n) => n > 0), isTrue);
+    expect(clip.meta.voiceAnonymized, isTrue);
+    expect(clip.meta.durationMs, 800);
+    final wav = await decodeVoice(clip.bytes, clip.meta);
+    expect(ascii.decode(wav.take(4).toList()), 'RIFF');
+    expect(wav.length, 44 + 800 * 32);
+  }, skip: !Platform.isWindows);
 }

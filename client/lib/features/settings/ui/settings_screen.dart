@@ -163,7 +163,7 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
       toggle(
         'Калькулятор',
         'calculator',
-        subtitle: 'Для входа введите цифровой PIN и нажмите =',
+        subtitle: 'Введите цифровой PIN и нажмите =. Любое число из 6–32 цифр без операций считается попыткой входа. Для старых текстовых кодов сначала задайте цифровые PIN.',
       ),
       if (Platform.isAndroid || Platform.isIOS)
         toggle(

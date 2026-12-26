@@ -1,0 +1,13 @@
+// The Opus plugin still declares API 19. Build its native objects for
+// Noct's minimum Android platform and the same toolchain as the runner.
+subprojects { sub ->
+    if (sub.name == 'opus_flutter_android') {
+        sub.plugins.withId('com.android.library') {
+            sub.androidComponents.finalizeDsl { dsl ->
+                dsl.defaultConfig.minSdk = 24
+                dsl.compileSdk = 36
+                dsl.ndkVersion = '28.2.13676358'
+            }
+        }
+    }
+}

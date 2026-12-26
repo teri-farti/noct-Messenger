@@ -6,7 +6,8 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:qr_flutter/qr_flutter.dart';
+
+import '../../bridges/qr_card_widget.dart';
 
 import '../../../core/theme/noct_theme.dart';
 import '../../../core/widgets/safety_grid_widget.dart';
@@ -76,13 +77,7 @@ class _ContactState extends ConsumerState<ContactScreen> {
     final invite = 'noct:contact:${base64UrlEncode(widget.profile.pair)}';
     return SheetPage('Новый контакт', [
       const Section('Мой публичный ключ'),
-      Center(
-        child: QrImageView(
-          data: invite,
-          size: 222,
-          backgroundColor: Colors.white,
-        ),
-      ),
+      QrCardWidget.contact(invite),
       Space.gap,
       SelectableText(invite, style: Theme.of(context).textTheme.bodySmall),
       const Section('Добавить собеседника'),
@@ -137,15 +132,26 @@ class ScanScreen extends StatefulWidget {
 
 class _ScanState extends State<ScanScreen> {
   bool done = false;
+  final parts = InviteParts();
+  int read = 0;
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Сканировать QR')),
+    appBar: AppBar(
+      title: Text(
+        read == 0 ? 'Сканировать QR' : 'Прочитано частей • ${parts.received}',
+      ),
+    ),
     body: MobileScanner(
       onDetect: (capture) {
         final value = capture.barcodes.firstOrNull?.rawValue;
         if (!done && value != null) {
+          final result = parts.accept(value);
+          if (result == null) {
+            setState(() => read = parts.received);
+            return;
+          }
           done = true;
-          Navigator.pop(context, value);
+          Navigator.pop(context, result);
         }
       },
     ),

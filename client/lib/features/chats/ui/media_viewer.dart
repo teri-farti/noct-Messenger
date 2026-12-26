@@ -1,4 +1,5 @@
-import 'dart:async';
+import 'waveform_painter.dart';
+
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
@@ -52,6 +53,20 @@ class _VoicePlayerState extends State<VoicePlayer> {
   AudioPlayer? player;
   int position = 0;
   bool playing = false, busy = false;
+  Future<void> _seek(double fraction) async {
+    if (busy) return;
+    if (player == null) await _play();
+    final p = player;
+    if (p == null || !mounted) return;
+    final target = (fraction * widget.meta.durationMs).round();
+    try {
+      await p.seek(Duration(milliseconds: target));
+      if (mounted) setState(() => position = target);
+    } catch (_) {
+      if (mounted) notice(context, 'Перемотка недоступна');
+    }
+  }
+
   Future<void> _play() async {
     if (busy) return;
     setState(() => busy = true);
@@ -100,8 +115,25 @@ class _VoicePlayerState extends State<VoicePlayer> {
         onPressed: busy ? null : _play,
         icon: Icon(playing ? Icons.pause : Icons.play_arrow),
       ),
-      if (widget.meta.voiceAnonymized) const Icon(Icons.graphic_eq),
-      Text('${position ~/ 1000} / ${widget.meta.durationMs ~/ 1000} с'),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            VoiceWaveform(
+              widget.meta.waveform48,
+              widget.meta.durationMs == 0
+                  ? 0
+                  : (position / widget.meta.durationMs).clamp(0, 1),
+              widget.meta.voiceAnonymized,
+              _seek,
+            ),
+            Text(
+              '${position ~/ 1000} / ${widget.meta.durationMs ~/ 1000} с',
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
+          ],
+        ),
+      ),
     ],
   );
 }

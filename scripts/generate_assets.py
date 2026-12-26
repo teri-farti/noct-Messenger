@@ -43,10 +43,14 @@ def generate(name):
             write(CLIENT / "web" / f"icon-{n}.png", png[n])
         if (CLIENT / "windows").exists():
             write(CLIENT / "windows/runner/resources/app_icon.ico", ico)
+        if (CLIENT / "macos").exists():
+            for n in (16, 32, 64, 128, 256, 512, 1024):
+                folder = CLIENT / "macos/Runner/Assets.xcassets/AppIcon.appiconset"
+                write(folder / f"app_icon_{n}.png", png[n])
     if (CLIENT / "android").exists():
         for density, n in ANDROID.items():
             res = CLIENT / "android/app/src/main/res"
-            write(res / f"mipmap-{density}" / f"ic_{name}.png", png[n])
+            write(res / f"mipmap-{density}" / ("ic_launcher.png" if name == "app" else "ic_calculator.png"), png[n])
     if (CLIENT / "ios").exists():
         import json
         root = CLIENT / "ios/Runner/Assets.xcassets"

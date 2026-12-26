@@ -5,7 +5,8 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:qr_flutter/qr_flutter.dart';
+
+import '../../bridges/qr_card_widget.dart';
 
 import '../../../core/theme/noct_theme.dart';
 import '../../../core/widgets/surfaces.dart';
@@ -166,14 +167,8 @@ class _NetworkState extends ConsumerState<NetworkScreen> {
             'Передайте лично. Приглашение содержит доступ к серверу и действует 24 часа.',
           ),
           Space.gap,
-          if (invite.length <= 2000)
-            Center(
-              child: QrImageView(
-                data: invite,
-                size: 300,
-                backgroundColor: Colors.white,
-              ),
-            ),
+          QrCardWidget.bridge(invite, ech: cfg.echConfigList.isNotEmpty),
+          Space.gap,
           SelectableText(invite),
           const Section('Ключ издателя Ed25519'),
           SelectableText(base64Encode(widget.p.pair.take(32).toList())),

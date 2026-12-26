@@ -11,6 +11,8 @@ import '../../core/theme/noct_theme.dart';
 import '../../providers.dart';
 import '../chats/data/profile.dart';
 import '../chats/ui/home_shell.dart';
+import '../stealth/decoy_calculator_screen.dart';
+import '../stealth/pin_lock_screen.dart';
 import 'enrollment.dart';
 
 Widget platformHome(Widget inspector) => const NativeEntry();
@@ -29,7 +31,15 @@ class _NativeEntryState extends ConsumerState<NativeEntry>
   bool setup = false, busy = false, hidden = false;
   String? error;
   Map<String, dynamic> shell = {};
-  final pin = TextEditingController();
+  Timer? deadline;
+  final away = Stopwatch();
+  DateTime? leftAt;
+  bool curtain = false, calculator = false, interrupted = false;
+  int get delay => shell['delay'] ?? 0;
+  bool get expired =>
+      away.elapsed.inSeconds >= delay ||
+      (leftAt != null && DateTime.now().difference(leftAt!).inSeconds >= delay);
+
   @override
   void initState() {
     super.initState();
@@ -52,6 +62,7 @@ class _NativeEntryState extends ConsumerState<NativeEntry>
           .select(NoctMode.values.byName(shell['theme'] ?? 'dark'));
       setState(() {
         setup = !exists;
+        calculator = shell['calculator'] == true;
         vault = store;
         error = null;
       });
@@ -62,13 +73,40 @@ class _NativeEntryState extends ConsumerState<NativeEntry>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    hidden =
+    if (!mounted) return;
+    final background =
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached;
-    if (hidden) {
-      pin.clear();
-      if (profile != null) _lock();
+    if (state == AppLifecycleState.resumed) {
+      deadline?.cancel();
+      if (hidden && profile != null && expired) unawaited(_lock());
+      away
+        ..stop()
+        ..reset();
+      leftAt = null;
+      setState(() {
+        hidden = false;
+        curtain = false;
+      });
+      return;
+    }
+    if (!curtain) setState(() => curtain = true);
+    if (!background || hidden) return;
+    hidden = true;
+    interrupted = true;
+    if (profile != null) {
+      away
+        ..reset()
+        ..start();
+      leftAt = DateTime.now();
+      if (delay == 0 || state == AppLifecycleState.detached) {
+        unawaited(_lock());
+      } else {
+        deadline = Timer(Duration(seconds: delay), () {
+          if (mounted && hidden) unawaited(_lock());
+        });
+      }
     }
   }
 
@@ -79,7 +117,9 @@ class _NativeEntryState extends ConsumerState<NativeEntry>
     ref.read(routesProvider).backups.clear();
     messages.broadcast = null;
     setState(() {
+      this.calculator = calculator || shell['calculator'] == true;
       profile = null;
+      error = null;
       busy = true;
     });
     try {
@@ -97,17 +137,18 @@ class _NativeEntryState extends ConsumerState<NativeEntry>
       busy = true;
       error = null;
     });
+    interrupted = false;
     final store = vault!;
     var opened = false;
     try {
       final decoy = await store.unlock(utf8.encode(code));
       opened = true;
-      if (!mounted || hidden) return false;
+      if (!mounted || hidden || interrupted) return false;
       final db = ref.read(databaseProvider);
       final identity = ref.read(identityProvider);
       final data = await db.profile();
       final pair = await identity.pair();
-      if (!mounted || hidden) return false;
+      if (!mounted || hidden || interrupted) return false;
       if (decoy)
         await ref
             .read(decoyProvider)
@@ -117,7 +158,7 @@ class _NativeEntryState extends ConsumerState<NativeEntry>
                   setState(() => error = 'Не удалось обновить заметки.');
               },
             );
-      if (!mounted || hidden) return false;
+      if (!mounted || hidden || interrupted) return false;
       profile = Profile(store, db, decoy, data, shell, pair);
       return true;
     } catch (_) {
@@ -129,7 +170,6 @@ class _NativeEntryState extends ConsumerState<NativeEntry>
         await store.lock();
       }
       if (mounted) {
-        pin.clear();
         setState(() => busy = false);
       }
     }
@@ -138,13 +178,26 @@ class _NativeEntryState extends ConsumerState<NativeEntry>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    pin.dispose();
+    deadline?.cancel();
     if (profile != null) unawaited(vault!.lock());
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      ExcludeSemantics(
+        excluding: curtain,
+        child: TickerMode(enabled: !curtain, child: _content()),
+      ),
+      if (curtain)
+        const Positioned.fill(
+          child: AbsorbPointer(child: ColoredBox(color: Colors.black)),
+        ),
+    ],
+  );
+  Widget _content() {
     if (vault == null)
       return Scaffold(
         body: Center(
@@ -163,29 +216,11 @@ class _NativeEntryState extends ConsumerState<NativeEntry>
               MaterialPageRoute(builder: (_) => HomeShell(p, _lock)),
         ),
       );
-    return Scaffold(
-      body: Center(
-        child: SizedBox(
-          width: 280,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: pin,
-                obscureText: true,
-                onSubmitted: _unlock,
-                decoration: const InputDecoration(labelText: 'PIN'),
-              ),
-              Space.gap,
-              FilledButton(
-                onPressed: busy ? null : () => _unlock(pin.text),
-                child: const Text('Открыть'),
-              ),
-              if (error != null) Text(error!),
-            ],
-          ),
-        ),
-      ),
+    if (calculator) return DecoyCalculatorScreen(_unlock);
+    return PinLockScreen(
+      _unlock,
+      shuffle: shell['shuffle'] == true,
+      enabled: !busy,
     );
   }
 }
