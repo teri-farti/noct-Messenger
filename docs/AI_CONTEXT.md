@@ -17,6 +17,12 @@ Call startup before unlock. Enrollment binds the container to platform secure st
 
 Never log IPs or keys. No server panic, fake implementations or silent crypto fallback. Never commit SSH passwords, private keys, live env files or vaults. No external SQLite journals. Web has lower assurances.
 
+## Relay
+
+The Go server terminates TLS 1.3, serves HTTP/2, upgrades authenticated WebSocket paths and forwards TURN to a private TCP listener. See DEVELOPMENT for configuration. Media charges include per-record overhead. Enforce a host volume quota as bbolt retains free pages. The relay sees recipient tokens, authenticated connection identities and timing. It has no client private keys. A separate bridge redeems signed, single-use invitations before tunneling nested TLS to a fixed upstream.
+
+The schema adds RelayControl and BridgeConfig fields access_key, invite_id, upstream and upstream_spki_sha256. Regenerate both languages. Login signatures cover the server nonce and both identity keys. Mailbox receipt is independent of encrypted read receipts. Storage tests cover concurrent prekey consumption, quota and expiry. Loopback tests exercise HTTP/2, TURN TCP forwarding, WebSocket challenge, delivery and ACK.
+
 ## Build and verification
 
 Run make proto, make build-utls, make server-run, make client-run, make lint, make test-all and make clean. See docs/DEVELOPMENT.md. Implemented entry points include server/internal/auth.ValidateBundle and client/native/utls_bridge.NoctProbeTLS.

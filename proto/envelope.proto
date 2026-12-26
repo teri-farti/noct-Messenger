@@ -60,3 +60,26 @@ message DeliveryAck {
 message SelfDestructSignal {
   bytes message_id = 1;
 }
+
+message RelayControl {
+  enum Operation {
+    UNSPECIFIED = 0;
+    CHALLENGE = 1;
+    LOGIN = 2;
+    READY = 3;
+    LOOKUP = 4;
+    STORED = 5;
+    RECEIVED = 6;
+    FETCH = 7;
+    COMPLETE = 8;
+    OFFSET = 9;
+    CONFIG = 10;
+    MISSING = 11;
+    PUBLISHED = 12;
+  }
+  Operation op = 1;
+  bytes id = 2;
+  uint32 offset = 3;
+  bytes proof = 4;
+  uint64 counter = 5;
+}

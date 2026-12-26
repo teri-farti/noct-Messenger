@@ -11,6 +11,10 @@ message BridgeConfig {
   string utls_profile = 4;
   string sni_cover = 5;
   bytes pinned_spki_sha256 = 6;
+  bytes access_key = 7;
+  bytes invite_id = 8;
+  string upstream = 9;
+  bytes upstream_spki_sha256 = 10;
 }
 
 message BridgeInviteToken {

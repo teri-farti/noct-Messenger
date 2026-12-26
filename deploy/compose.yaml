@@ -5,36 +5,29 @@ services:
       dockerfile: deploy/Dockerfile.server
     mem_limit: 1g
     environment:
-      NOCT_LISTEN_TLS: '1'
       GOMEMLIMIT: 768MiB
-      NOCT_MEDIA_QUOTA: 4GB
+      NOCT_ACCESS_KEY: ${NOCT_ACCESS_KEY:?provide a 32-byte base64url access key}
+      NOCT_DOMAIN: ${NOCT_DOMAIN:-}
+      NOCT_PUBLIC_IP: ${NOCT_PUBLIC_IP:-94.249.171.83}
+      NOCT_TLS_MODE: ${NOCT_TLS_MODE:-selfsigned}
+      NOCT_TURN_HOST: ${NOCT_TURN_HOST:-}
+      NOCT_TURN_ADDR: coturn:3478
+      NOCT_SITE: /srv/site/index.html
+      NOCT_DATA: /var/lib/noct
+      NOCT_ECH_KEY_FILE: ${NOCT_ECH_KEY_FILE:-}
+      NOCT_ECH_CONFIG_FILE: ${NOCT_ECH_CONFIG_FILE:-}
+      NOCT_MEDIA_QUOTA: ${NOCT_MEDIA_QUOTA:-4GB}
     volumes:
       - /etc/noct/secrets/relay:/run/secrets:ro
-  bridge:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile.bridge
-    environment:
-      NOCT_UPSTREAM: noct-server:8443
+      - /var/lib/noct:/var/lib/noct
+      - ./decoy-site:/srv/site:ro
+    ports:
+      - "443:443"
   coturn:
     image: coturn/coturn:4.6.3
     mem_limit: 512m
+    command: ["-c", "/etc/coturn/turnserver.conf"]
     volumes:
-      - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
-      - /etc/noct/secrets/turn:/run/secrets:ro
+      - /etc/noct/secrets/turn/turnserver.conf:/etc/coturn/turnserver.conf:ro
     ports:
       - "49160-49260:49160-49260/udp"
-  decoy:
-    image: nginx:stable
-    volumes:
-      - ./decoy-site:/usr/share/nginx/html:ro
-      - ./cover.conf:/etc/nginx/conf.d/default.conf:ro
-      - /etc/noct/secrets/cover:/run/secrets:ro
-  mux:
-    image: haproxy:3.2
-    environment:
-      NOCT_DOMAIN: ${NOCT_DOMAIN:?set public domain}
-    ports:
-      - "443:443"
-    volumes:
-      - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro

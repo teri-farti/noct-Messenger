@@ -17,6 +17,8 @@ Inside TLS 1.3, one binary WebSocket message carries exactly 4096 bytes. All fix
 
 Kinds 0 empty cover (L=0), 1 PreKeyBundle, 2 SealedEnvelope, 3 MediaChunkUpload, 4 LocalMeshPacket, 5 PaddingJitterFrame. Require L>0 for 1..5. Reject wrong sizes, versions, kinds and invalid fields before dispatch. Limit encrypted media chunks to 3900 bytes. Split larger media before encryption. PaddingJitterFrame is a queue control message, never a recursive wrapper. TLS and TCP segmentation can change observed sizes.
 
+Kind 6 carries RelayControl. The path is / followed by unpadded base64url of a 32-byte access capability. CHALLENGE supplies a fresh 32-byte id and difficulty in offset. LOGIN includes the 64-byte identity pair in id, Ed25519 signature over ASCII Noct/Auth/v1 || challenge || pair in proof and a uint64 counter such that SHA-256(challenge || pair || counter) has sufficient leading zero bits. READY returns the mailbox address. Publish signed bundles in increasing key ID order. LOOKUP by mailbox returns a bundle or MISSING. STORED confirms durable relay acceptance. RECEIVED acknowledges the authenticated recipient's delivery ID. Upload OFFSET is the next chunk index, FETCH requests an index, COMPLETE deletes the finished file after authenticated download. CONFIG returns serialized BridgeConfig in id.
+
 ## Session start
 
 1. B publishes a bundle. Ed25519 and X25519 public keys are 32 bytes, signatures 64, ML-KEM-768 public keys 1184 and ciphertexts 1088 ([Go API](https://pkg.go.dev/crypto/mlkem)). Key IDs are nonzero uint32. Sign with identity_ed25519 over ASCII noct1 followed by type byte (1 signed, 2 last resort, 3 one-time KEM), identity_x25519, ID and public key. Bind optional one-time DH via type 4. Reject incomplete optional tuples, failed signatures and unconfirmed identity changes.
@@ -31,7 +33,9 @@ Encode DecryptedPayload, ratchet encrypt, seal for recipient and enqueue by opaq
 
 ## TCP 443
 
-Production ACME certificates require real DNS. HAProxy inspects ClientHello and forwards TLS intact. Default HTTPS cover uses h2/http/1.1. relay.<domain> and bridge.<domain> use http/1.1 WebSocket, turn.<domain> uses stun.turn or absent ALPN. Reject incompatible ALPN at termination. [ECH](https://www.rfc-editor.org/rfc/rfc9849.html) hides inner SNI and ALPN. A shared outer cover name requires an ECH-capable terminator before inner routing. The supplied passthrough config supports visible names only. Fail closed if required ECH is unavailable.
+Production ACME certificates require real DNS. The Go terminator supports h2 and http/1.1. WebSocket requires http/1.1. TURN uses dedicated SNI or stun.turn ALPN without SNI. Decrypted TURN bytes travel only on the private backend. [ECH](https://www.rfc-editor.org/rfc/rfc9849.html) uses the inner SNI for routing. Fail closed if required ECH is unavailable.
+
+Bridge ingress uses an outer verified TLS socket. Send uint16 length and BridgeInviteToken signed over ASCII Noct/Invite/v1 || encoded_config || uint64 expiry milliseconds by the configured issuer. After a single acceptance byte 1, start a separate TLS session to the origin within that stream. Authenticate the origin independently.
 
 Development only, connect directly to 94.249.171.83:443 using a dedicated listener or isolated config without SNI routing. Trust only the provisioned self-signed leaf with matching IP SAN, validity and constant-time comparison of SHA-256(DER SubjectPublicKeyInfo) to the 32-byte out-of-band pin. Reject absent/mismatched pins. Never disable verification globally.
 

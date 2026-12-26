@@ -63,6 +63,9 @@ func (v *Vault) Sign(domain string, b []byte) ([]byte, error) {
 	if e != nil {
 		return nil, e
 	}
+	if domain == "Auth" {
+		b = join(b, i.Pair())
+	}
 	return ed25519.Sign(i.Ed, join([]byte("Noct/"+domain+"/v1"), b)), nil
 }
 func (v *Vault) Bundles() ([][]byte, error) {
