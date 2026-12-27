@@ -14,8 +14,9 @@ jobs:
           - {target: windows, os: windows-2025}
           - {target: linux, os: ubuntu-24.04}
           - {target: linux, os: ubuntu-24.04-arm}
-          - {target: macos, os: macos-15}
-          - {target: ios, os: macos-15}
+          # Build both desktop slices and the arm64 device IPA on Intel hosts.
+          - {target: macos, os: macos-15-intel}
+          - {target: ios, os: macos-15-intel}
           - {target: web, os: ubuntu-24.04}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -92,7 +93,12 @@ jobs:
         env:
           APPLE_P12: ${{ secrets.MACOS_P12_B64 }}
           APPLE_PASS: ${{ secrets.MACOS_P12_PASS }}
-        run: bash scripts/release/apple.sh macos
+        run: |
+          app=client/build/macos/Build/Products/Release/noct.app/Contents
+          for file in MacOS/noct Frameworks/libnoct_utls.dylib Frameworks/libopus.dylib; do
+            lipo "$app/$file" -verify_arch x86_64 arm64
+          done
+          bash scripts/release/apple.sh macos
       - if: matrix.target == 'web'
         run: |
           mkdir dist

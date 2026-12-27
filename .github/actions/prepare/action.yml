@@ -27,6 +27,7 @@ runs:
     - uses: arduino/setup-protoc@v3
       with:
         version: '32.1'
+        repo-token: ${{ github.token }}
     - shell: bash
       run: |
         go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.10
