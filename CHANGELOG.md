@@ -12,6 +12,7 @@
 ### Client fixes
 
 - Check free space before creating the vault. Load the native library relative to the installed desktop application and bundle Windows Opus. Remove the unused SQLCipher plugin. Encrypted snapshots still use in-memory SQLite.
+- Avoid an illegal CPU register read during first-time key setup on Android ARM64 when running under translation. Verified local enrollment and unlocking after a cold start on an Android 16 emulator.
 - Release recording state after a microphone permission denial and show a manual entry option when the QR camera is unavailable.
 - Preview a sent photo from the in-memory cache. Six [Flutter screenshots](https://github.com/teri-farti/noct-Messenger#screenshots) show synthetic conversations, call verification, security settings and the calculator.
 
