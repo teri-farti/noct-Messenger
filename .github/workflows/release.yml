@@ -38,8 +38,10 @@ jobs:
           ANDROID_ALIAS: ${{ secrets.ANDROID_ALIAS }}
           ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
-          sdkmanager 'ndk;28.2.13676358'
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          if [[ ! -x "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358'
+          fi
           if [[ -n $STORE_B64 && -n $ANDROID_STORE_PASS && -n $ANDROID_ALIAS && -n $ANDROID_KEY_PASS ]]; then
             export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/upload.jks"
             trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
