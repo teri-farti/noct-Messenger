@@ -1,3 +1,6 @@
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => console.warn('Shell cache unavailable'));
+}
 let worker;
 let seq = 0;
 const pending = new Map();

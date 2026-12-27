@@ -14,6 +14,22 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    val signingFile = System.getenv("ANDROID_KEYSTORE_PATH")
+    if (!signingFile.isNullOrBlank()) {
+        signingConfigs.create("distribution") {
+            storeFile = file(signingFile)
+            System.getenv("ANDROID_STORE_PASS")?.let { storePassword = it }
+            keyAlias = System.getenv("ANDROID_ALIAS")
+            System.getenv("ANDROID_KEY_PASS")?.let { keyPassword = it }
+        }
+    }
+    buildTypes.getByName("release") {
+        signingConfig = signingConfigs.findByName("distribution")
+        isMinifyEnabled = true
+        isShrinkResources = true
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+    }
+
     defaultConfig {
         applicationId = "org.noct.noct"
         // You can update the following values to match your application needs.

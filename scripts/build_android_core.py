@@ -29,8 +29,9 @@ def main():
         parser.error(f'Missing NDK compiler at {clang}')
     for abi in args.abi or ARCHES:
         arch, triple = ARCHES[abi]
-        target = CLIENT / 'android/app/src/main/jniLibs' / abi / 'libnoct.so'
+        target = CLIENT / 'android/app/src/main/jniLibs' / abi / 'libnoct_utls.so'
         target.parent.mkdir(parents=True, exist_ok=True)
+        (target.parent / 'libnoct.so').unlink(missing_ok=True)
         env = dict(os.environ, GOOS='android', GOARCH=arch, CGO_ENABLED='1',
                    CC=f'"{clang.as_posix()}" --target={triple}24')
         if arch == 'arm':

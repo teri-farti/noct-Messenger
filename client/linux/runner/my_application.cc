@@ -33,7 +33,18 @@ static void my_application_activate(GApplication* application) {
   // gtk_header_bar_set_show_close_button(header_bar, TRUE);
   // gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
 
-  gtk_window_set_title(window, "noct");
+  gtk_window_set_title(window, "Noct");
+  g_autofree gchar* executable = g_file_read_link("/proc/self/exe", nullptr);
+  g_autofree gchar* directory = g_path_get_dirname(executable);
+  g_autofree gchar* icon = g_build_filename(directory, "data", "flutter_assets",
+                                           "assets", "icons", "app-128.png", nullptr);
+  gtk_window_set_icon_from_file(window, icon, nullptr);
+  G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+  GtkStatusIcon* tray = gtk_status_icon_new_from_file(icon);
+  gtk_status_icon_set_tooltip_text(tray, "Noct");
+  g_signal_connect_swapped(tray, "activate", G_CALLBACK(gtk_window_present), window);
+  g_object_set_data_full(G_OBJECT(window), "tray", tray, g_object_unref);
+  G_GNUC_END_IGNORE_DEPRECATIONS
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(

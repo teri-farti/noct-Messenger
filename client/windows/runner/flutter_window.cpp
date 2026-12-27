@@ -1,6 +1,23 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <shellapi.h>
+#include "resource.h"
+
+namespace {
+constexpr UINT kTray = WM_APP + 42;
+void Tray(HWND window, DWORD action) {
+  NOTIFYICONDATAW data{};
+  data.cbSize = sizeof(data);
+  data.hWnd = window;
+  data.uID = 1;
+  data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+  data.uCallbackMessage = kTray;
+  data.hIcon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON));
+  wcscpy_s(data.szTip, L"Noct");
+  Shell_NotifyIconW(action, &data);
+}
+}  // namespace
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -34,12 +51,14 @@ bool FlutterWindow::OnCreate() {
   // Flutter can complete the first frame before the "show window" callback is
   // registered. The following call ensures a frame is pending to ensure the
   // window is shown. It is a no-op if the first frame hasn't completed yet.
+  Tray(GetHandle(), NIM_ADD);
   flutter_controller_->ForceRedraw();
 
   return true;
 }
 
 void FlutterWindow::OnDestroy() {
+  Tray(GetHandle(), NIM_DELETE);
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -62,6 +81,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case kTray:
+      if (lparam == WM_LBUTTONUP) {
+        ShowWindow(hwnd, SW_RESTORE);
+        SetForegroundWindow(hwnd);
+      }
+      return 0;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

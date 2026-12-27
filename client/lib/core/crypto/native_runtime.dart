@@ -16,10 +16,10 @@ DynamicLibrary noctLibrary() {
   return DynamicLibrary.open(
     path ??
         (Platform.isWindows
-            ? 'libnoct.dll'
+            ? 'noct_utls.dll'
             : Platform.isMacOS
-            ? 'libnoct.dylib'
-            : 'libnoct.so'),
+            ? '@executable_path/../Frameworks/libnoct_utls.dylib'
+            : 'libnoct_utls.so'),
   );
 }
 

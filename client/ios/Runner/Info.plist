@@ -2,6 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>CFBundleIcons</key><dict>
+        <key>CFBundleAlternateIcons</key><dict>
+            <key>Calculator</key><dict>
+                <key>CFBundleIconName</key><string>Calculator</string>
+                <key>CFBundleIconFiles</key><array><string>Calculator</string></array>
+            </dict>
+        </dict>
+    </dict>
     <key>NSMicrophoneUsageDescription</key><string>Микрофон для звонков и голосовых сообщений.</string>
     <key>NSCameraUsageDescription</key><string>Сканирование QR-кодов контактов и мостов.</string>
     <key>NSLocalNetworkUsageDescription</key><string>Обмен сообщениями в локальной сети.</string>

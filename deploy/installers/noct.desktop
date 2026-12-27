@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Noct
+Exec=noct
+Icon=noct
+Terminal=false
+Categories=Network;InstantMessaging;

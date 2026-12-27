@@ -1,0 +1,37 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/prepare
+      - name: Go checks
+        run: |
+          for module in server client/native/utls_bridge; do
+            go -C "$module" vet ./...
+            go -C "$module" test -race ./...
+          done
+          mkdir -p build
+          go -C server build -o ../build/noct ./cmd/server
+          sh scripts/build-utls.sh
+      - name: Flutter checks
+        working-directory: client
+        env:
+          NOCT_LIBRARY: ${{ github.workspace }}/build/libnoct.so
+          NOCT_SERVER: ${{ github.workspace }}/build/noct
+        run: |
+          dart analyze
+          flutter test --concurrency=2
+      - name: Deployment checks
+        run: |
+          git ls-files -z '*.sh' | xargs -0 -n1 bash -n
+          docker build --check -f deploy/Dockerfile .
+          docker build -f deploy/Dockerfile -t noct-server:check .
+          docker build -f deploy/Dockerfile --target bridge -t noct-bridge:check .
+          for image in noct-server noct-bridge; do
+            test "$(docker image inspect -f '{{.Size}}' "$image:check")" -lt 20000000
+          done
