@@ -3,3 +3,5 @@
 !server/**/*.go
 !server/go.mod
 !server/go.sum
+!proto/
+!proto/*.proto

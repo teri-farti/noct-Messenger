@@ -62,7 +62,7 @@ func run(parent context.Context) error {
 	case "selfsigned":
 		host = env("NOCT_PUBLIC_IP", "94.249.171.83")
 		var encoded string
-		cfg, encoded, e = mux.Development(net.ParseIP(host))
+		cfg, encoded, e = mux.DevelopmentFile(net.ParseIP(host), filepath.Join(dir, "development.key"))
 		if e != nil {
 			return e
 		}
@@ -106,7 +106,7 @@ func run(parent context.Context) error {
 	if e != nil {
 		return e
 	}
-	handler := &transport.Server{Context: ctx, Path: "/" + raw, Site: site, Store: db, Media: files, Admission: auth.NewBucket(8, 32), Difficulty: 18, Config: func() *pb.BridgeConfig {
+	handler := &transport.Server{Context: ctx, Path: "/" + raw, Site: site, SiteDir: filepath.Dir(env("NOCT_SITE", "../deploy/decoy-site/index.html")), Store: db, Media: files, Admission: auth.NewBucket(8, 32), Difficulty: 18, Config: func() *pb.BridgeConfig {
 		return &pb.BridgeConfig{Host: host, Port: uint32(port), UtlsProfile: "chrome", EchConfigList: ech.List(), PinnedSpkiSha256: pin, AccessKey: access}
 	}}
 	if os.Getenv("NOCT_EXPORT_CONFIG") == "1" {
@@ -151,6 +151,11 @@ func run(parent context.Context) error {
 				}
 				if conf != "" && ech.Reload(conf, key) != nil {
 					log.Print("ECH reload rejected")
+				} else if conf != "" && os.Getenv("NOCT_EXPORT_CONFIG") == "1" {
+					blob, err := proto.Marshal(handler.Config())
+					if err != nil || exportConfig(dir, blob) != nil {
+						log.Print("config export failed")
+					}
 				}
 			}
 		}

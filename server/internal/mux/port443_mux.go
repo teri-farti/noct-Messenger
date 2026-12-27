@@ -15,6 +15,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -24,12 +25,33 @@ import (
 )
 
 func Development(ip net.IP) (*tls.Config, string, error) {
+	return DevelopmentFile(ip, "")
+}
+
+func DevelopmentFile(ip net.IP, file string) (*tls.Config, string, error) {
 	if ip == nil {
 		return nil, "", errors.New("missing IP SAN")
 	}
 	key, e := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if e != nil {
 		return nil, "", e
+	}
+	if file != "" {
+		raw, err := os.ReadFile(file)
+		switch {
+		case err == nil:
+			key, e = x509.ParseECPrivateKey(raw)
+		case os.IsNotExist(err):
+			raw, e = x509.MarshalECPrivateKey(key)
+			if e == nil {
+				e = os.WriteFile(file, raw, 0600)
+			}
+		default:
+			return nil, "", err
+		}
+		if e != nil {
+			return nil, "", e
+		}
 	}
 	serial, e := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	if e != nil {

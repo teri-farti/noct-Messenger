@@ -1,0 +1,58 @@
+name: noct
+services:
+  noct-server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: server
+    image: noct-server:local
+    restart: unless-stopped
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    ports: ["443:443/tcp"]
+    depends_on: [coturn]
+    mem_limit: 1g
+    cpus: 1.5
+    environment:
+      GOMEMLIMIT: 768MiB
+      GOMAXPROCS: "2"
+      NOCT_ACCESS_KEY: ${NOCT_ACCESS_KEY:?required}
+      NOCT_PUBLIC_IP: ${NOCT_PUBLIC_IP}
+      NOCT_DOMAIN: ${NOCT_DOMAIN:-}
+      NOCT_TLS_MODE: ${NOCT_TLS_MODE}
+      NOCT_EXPORT_CONFIG: "1"
+      NOCT_SITE: /srv/site/index.html
+      NOCT_DATA: /var/lib/noct
+      NOCT_MEDIA_QUOTA: 4GB
+      NOCT_TURN_ADDR: coturn:3478
+      NOCT_ECH_KEY_FILE: ${NOCT_ECH_KEY_FILE:-}
+      NOCT_ECH_CONFIG_FILE: ${NOCT_ECH_CONFIG_FILE:-}
+    volumes:
+      - /var/lib/noct:/var/lib/noct
+      - /etc/noct/ech:/run/ech:ro
+      - ./decoy-site:/srv/site:ro
+  coturn:
+    restart: unless-stopped
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    image: coturn/coturn:4.6.3
+    mem_limit: 512m
+    cpus: 0.5
+    tmpfs: [/tmp]
+    command: ["-c", "/etc/coturn/turnserver.conf"]
+    volumes:
+      - /etc/noct/turn.conf:/etc/coturn/turnserver.conf:ro
+    networks:
+      default:
+        ipv4_address: 172.30.88.3
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.88.0/28

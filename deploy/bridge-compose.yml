@@ -1,0 +1,23 @@
+name: noct-bridge
+services:
+  bridge:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: bridge
+    image: noct-bridge:local
+    restart: unless-stopped
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    ports: ["443:443/tcp"]
+    mem_limit: 256m
+    cpus: 0.5
+    environment:
+      NOCT_DATA: /data
+      NOCT_UPSTREAM: ${NOCT_UPSTREAM:?required}
+      NOCT_BRIDGE_HOST: ${NOCT_BRIDGE_HOST:?required}
+      NOCT_ISSUER_ED25519: ${NOCT_ISSUER_ED25519:?required}
+    volumes: ["/var/lib/noct-bridge:/data"]

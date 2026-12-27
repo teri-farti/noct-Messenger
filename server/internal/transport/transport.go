@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +27,7 @@ type Server struct {
 	Context    context.Context
 	Path       string
 	Site       []byte
+	SiteDir    string
 	Store      *storage.Store
 	Media      *media.Quota
 	Config     func() *pb.BridgeConfig
@@ -85,6 +87,13 @@ func (l *link) read(timeout time.Duration) (byte, []byte, error) {
 }
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "GET" || !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") || len(s.Path) < 44 || subtle.ConstantTimeCompare([]byte(r.URL.Path), []byte(s.Path)) != 1 || !s.Admission.Allow() {
+		if s.SiteDir != "" && (r.Method == "HEAD" || r.Method == "GET") {
+			switch r.URL.Path {
+			case "/feed.xml", "/storage.html", "/light.html", "/style.css":
+				http.ServeFile(w, r, filepath.Join(s.SiteDir, r.URL.Path))
+				return
+			}
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "public, max-age=300")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
