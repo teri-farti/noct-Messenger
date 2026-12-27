@@ -13,14 +13,13 @@ void secureZero(Uint8List bytes) => bytes.fillRange(0, bytes.length, 0);
 DynamicLibrary noctLibrary() {
   if (Platform.isIOS) return DynamicLibrary.process();
   final path = Platform.environment['NOCT_LIBRARY'];
-  return DynamicLibrary.open(
-    path ??
-        (Platform.isWindows
-            ? 'noct_utls.dll'
-            : Platform.isMacOS
-            ? '@executable_path/../Frameworks/libnoct_utls.dylib'
-            : 'libnoct_utls.so'),
-  );
+  if (path != null && path.isNotEmpty) return DynamicLibrary.open(path);
+  final bin = File(Platform.resolvedExecutable).parent.path;
+  if (Platform.isWindows) return DynamicLibrary.open('$bin/noct_utls.dll');
+  if (Platform.isLinux) return DynamicLibrary.open('$bin/lib/libnoct_utls.so');
+  if (Platform.isMacOS)
+    return DynamicLibrary.open('$bin/../Frameworks/libnoct_utls.dylib');
+  return DynamicLibrary.open('libnoct_utls.so');
 }
 
 typedef _InvokeNative = Pointer<Utf8> Function(Pointer<Uint8>, Int32);

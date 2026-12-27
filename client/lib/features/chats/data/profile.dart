@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import '../../../core/audio/ui_sound_engine.dart';
 import '../../../core/crypto/pqxdh.dart';
+import '../../../core/network/bootstrap.dart';
 import '../../../core/storage/secure_db.dart';
 import '../../../core/storage/vault_container.dart';
 import '../../../generated/bridge.pb.dart';
@@ -21,7 +22,7 @@ class Profile {
   );
   Profile(this.vault, this.db, this.decoy, this.data, this.shell, this.pair);
   String get name => data['name'] ?? 'Мои заметки';
-  String get host => data['host'] ?? '94.249.171.83';
+  String get host => data['host'] ?? defaultServer;
   Map<String, String> get contacts =>
       Map<String, String>.from(data['contacts'] ?? {});
   Set<String> get pinned => Set<String>.from(data['pinned'] ?? []);

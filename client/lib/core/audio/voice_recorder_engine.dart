@@ -44,11 +44,20 @@ class VoiceRecorderEngine {
     _buffer = Uint8List(voiceRate * maxVoiceSeconds * 2);
     _used = 0;
     _peak = 0;
-    return _opening = _open(onFailure);
+    return _opening = _open(onFailure).whenComplete(() {
+      _opening = null;
+    });
   }
 
   Future<void> _open(void Function() onFailure) async {
-    if (!await _mic.hasPermission()) throw StateError('Microphone');
+    try {
+      if (!await _mic.hasPermission()) throw StateError('Microphone');
+    } catch (_) {
+      final buffer = _buffer;
+      _buffer = null;
+      if (buffer != null) secureZero(buffer);
+      rethrow;
+    }
     if (!active || _closed) return;
     final stream = await _mic.startStream(config);
     if (!active || _closed) {

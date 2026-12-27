@@ -146,6 +146,15 @@ class _ScanState extends State<ScanScreen> {
       ),
     ),
     body: MobileScanner(
+      errorBuilder: (context, error) => Center(
+        child: Padding(
+          padding: Space.page,
+          child: const Text(
+            'Камера недоступна. Разрешите доступ в настройках устройства или вернитесь и вставьте код вручную.',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ),
       onDetect: (capture) {
         final value = capture.barcodes.firstOrNull?.rawValue;
         if (!done && value != null) {

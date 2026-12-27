@@ -14,6 +14,7 @@ import (
 	"github.com/teri-farti/noct-Messenger/client/native/utls_bridge/core"
 )
 
+var errSpace = errors.New("insufficient free disk space")
 var vaultMu sync.Mutex
 var active *core.Vault
 var pending *core.Provisioning
@@ -57,6 +58,13 @@ func dispatch(r *request) (any, error) {
 		return core.Matches(r.Dir, r.ID), nil
 	case "create":
 		defer func() { pending.Clear(); pending = nil }()
+		free, err := availableSpace(r.Dir)
+		if err != nil {
+			return nil, err
+		}
+		if free < uint64(r.Size)<<20 {
+			return nil, errSpace
+		}
 		return core.EnrollPrepared(r.Dir, r.Size, r.Pins, r.Activity, pending, r.Data)
 	case "erase":
 		return true, core.ErasePrimary(r.Dir, r.ID)
@@ -87,6 +95,9 @@ func NoctInvoke(input *C.char, n C.int) *C.char {
 	}
 	defer clear(r.Data)
 	value, e := dispatch(&r)
+	if errors.Is(e, errSpace) {
+		return C.CString(`{"error":"space"}`)
+	}
 	if errors.Is(e, errNetwork) {
 		return C.CString(`{"error":"network"}`)
 	}

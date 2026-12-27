@@ -31,6 +31,28 @@ class MessageEngine {
   bool get online => _relay != null;
   MessageEngine(this.identity, this.routes, this.outbox);
 
+  // Probe the authenticated session. A second login would evict it from
+  // the relay registry and could consume a single-use bridge invitation.
+  Future<String> diagnose() async {
+    final waiting = Stopwatch()..start();
+    while (!online && waiting.elapsed < const Duration(seconds: 10)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    final session = _relay;
+    if (session == null)
+      return 'Нет соединения. Проверьте доступ к сети, ключ и сертификат.';
+    final route = routes.status == RouteStatus.bridge ? 'Bridge' : 'Direct';
+    try {
+      final latency = Stopwatch()..start();
+      await session.config().timeout(const Duration(seconds: 8));
+      if (!identical(session, _relay))
+        return 'Соединение изменилось. Повторите проверку.';
+      return 'TLS OK · Handshake OK · ${latency.elapsedMilliseconds} ms · Route: $route';
+    } catch (_) {
+      return 'Сервер не ответил. Проверьте сеть и повторите попытку.';
+    }
+  }
+
   Future<void> run(
     BridgeConfig config,
     Future<ConfirmedPeer?> Function(List<int> identityPair) resolve, {
@@ -39,8 +61,8 @@ class MessageEngine {
   }) async {
     final mount = currentMount;
     if (mount == 0) throw StateError('Vault locked');
+    final epoch = _epoch + 1;
     await stop();
-    final epoch = ++_epoch;
     bool running() => epoch == _epoch && mount == currentMount;
     var attempt = 0;
     while (running()) {
@@ -51,6 +73,7 @@ class MessageEngine {
           config,
           proxy: proxy,
           bridgeOnly: bridgeOnly,
+          deferReady: true,
         );
         if (!running()) {
           await socket.close();
@@ -59,6 +82,7 @@ class MessageEngine {
         active = RelayClient(socket, identity);
         await active.login();
         if (!running()) return;
+        routes.ready();
         _relay = active;
         final current = active;
         inbox = current.inbox
@@ -86,6 +110,8 @@ class MessageEngine {
         await active.done;
         final failure = active.failure;
         if (failure != null && failure is! NetworkUnavailable) throw failure;
+      } on TimeoutException {
+        if (!running()) return;
       } on NetworkUnavailable {
         if (!running()) return;
       } finally {
@@ -101,7 +127,7 @@ class MessageEngine {
         await Future<void>.delayed(
           Duration(
             milliseconds: Random.secure().nextInt(
-              min(60000, 1000 << min(6, attempt++)),
+              min(8000, 1000 << min(3, attempt++)),
             ),
           ),
         );
@@ -112,8 +138,8 @@ class MessageEngine {
     _epoch++;
     final current = _relay;
     _relay = null;
-    await current?.close();
     routes.disconnected();
+    await current?.close();
   }
 
   Future<void> dispose() async {

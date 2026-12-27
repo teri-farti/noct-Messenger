@@ -14,6 +14,9 @@ void _loadLibrary(dynamic library) {
   initOpus(library);
 }
 
+String get _windowsOpus =>
+    '${File(Platform.resolvedExecutable).parent.path}/libopus_x64.dll';
+
 Future<void> initCodec() async {
   if (Platform.isLinux || Platform.isMacOS) {
     _loadLibrary(
@@ -26,9 +29,7 @@ Future<void> initCodec() async {
   } else if (Platform.isWindows) {
     _loadLibrary(
       DynamicLibrary.open(
-        Platform.version.contains('x64')
-            ? 'libopus_x64.dll'
-            : 'libopus_x86.dll',
+        File(_windowsOpus).existsSync() ? _windowsOpus : 'libopus_x64.dll',
       ),
     );
   } else {
@@ -37,7 +38,8 @@ Future<void> initCodec() async {
 }
 
 Future<void> loadCodec() async {
-  if (Platform.isWindows) await plugin.load();
+  if (Platform.isWindows && !File(_windowsOpus).existsSync())
+    await plugin.load();
 }
 
 // opus_dart doesn't expose opus_encoder_ctl. Use caller-owned storage so

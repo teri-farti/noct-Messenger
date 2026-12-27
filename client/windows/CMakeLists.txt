@@ -55,7 +55,14 @@ add_subdirectory("runner")
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
-include(flutter/generated_plugins.cmake)
+# opus_flutter_windows 3.0.0 registers in Dart only. Flutter also emits
+# a spurious native plugin named "none". Filter build copies only.
+file(READ "${FLUTTER_MANAGED_DIR}/generated_plugins.cmake" plugins)
+string(REPLACE "  opus_flutter_windows\n" "" plugins "${plugins}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/plugins.cmake" "${plugins}")
+include("${CMAKE_CURRENT_BINARY_DIR}/plugins.cmake")
+install(FILES "${FLUTTER_MANAGED_DIR}/ephemeral/.plugin_symlinks/opus_flutter_windows/assets/libopus_x64.dll.blob"
+  DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/runner/$<CONFIG>" RENAME libopus_x64.dll)
 
 
 # === Installation ===

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -31,8 +32,8 @@ Future<RecordChannel> openChannel(
     await channel.ready.timeout(const Duration(seconds: 4));
     return _BrowserChannel(channel);
   } catch (_) {
-    await channel.sink.close();
-    rethrow;
+    channel.sink.close().ignore();
+    throw const NetworkUnavailable();
   }
 }
 

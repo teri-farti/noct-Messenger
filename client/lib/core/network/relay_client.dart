@@ -55,6 +55,7 @@ class RelayClient {
   final _mediaInterval = Stopwatch();
   bool _closed = false;
   RelayClient(this.channel, this.identity) {
+    _challenge.future.ignore();
     _input = channel.incoming.listen(
       (raw) {
         try {
@@ -81,6 +82,10 @@ class RelayClient {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    if (!_challenge.isCompleted)
+      _challenge.completeError(const NetworkUnavailable());
+    if (_response?.isCompleted == false)
+      _response!.completeError(const NetworkUnavailable());
     try {
       await channel.close();
     } finally {

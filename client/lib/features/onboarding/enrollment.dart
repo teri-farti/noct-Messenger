@@ -5,6 +5,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/crypto/mlkem_ffi.dart';
+import '../../core/network/bootstrap.dart';
 import '../../core/storage/vault_container.dart';
 import '../../core/theme/noct_theme.dart';
 import '../../core/widgets/entropy_canvas_painter.dart';
@@ -21,7 +22,9 @@ class Enrollment extends StatefulWidget {
 
 class _EnrollmentState extends State<Enrollment> {
   final name = TextEditingController(),
-      host = TextEditingController(text: '94.249.171.83');
+      host = TextEditingController(text: defaultServer),
+      source = TextEditingController();
+  Map<String, dynamic> connection = {};
   final pins = List.generate(4, (_) => TextEditingController());
   final samples = <int>[];
   final scroll = ScrollController();
@@ -30,7 +33,7 @@ class _EnrollmentState extends State<Enrollment> {
   String? error;
   @override
   void dispose() {
-    for (final c in [name, host, ...pins]) {
+    for (final c in [name, host, source, ...pins]) {
       c.dispose();
     }
     scroll.dispose();
@@ -49,6 +52,10 @@ class _EnrollmentState extends State<Enrollment> {
     });
     try {
       if (!step) {
+        connection = source.text.trim().isEmpty
+            ? {}
+            : parseBootstrap(source.text);
+        if (connection.isNotEmpty) host.text = connection['host'];
         if (name.text.trim().isEmpty ||
             name.text.length > 64 ||
             !RegExp(r'^[a-zA-Z0-9.-]{1,253}$').hasMatch(host.text.trim()))
@@ -75,6 +82,7 @@ class _EnrollmentState extends State<Enrollment> {
       final profile = <String, dynamic>{
         'name': name.text.trim(),
         'host': host.text.trim(),
+        ...connection,
       };
       if (!extra) {
         // Random setup credentials are accessible only from the encrypted primary
@@ -98,6 +106,10 @@ class _EnrollmentState extends State<Enrollment> {
       if (mounted) widget.done();
     } on FormatException catch (e) {
       error = e.message;
+    } on NativeFailure catch (e) {
+      error = e.code == 'space'
+          ? 'Для vault.bin освободите не менее $size МБ.'
+          : 'Не удалось создать хранилище. Проверьте права на запись.';
     } catch (_) {
       error = 'Не удалось подготовить профиль. Проверьте доступ к хранилищу и свободное место.';
     } finally {
@@ -160,7 +172,20 @@ class _EnrollmentState extends State<Enrollment> {
                     ),
                     Space.gap,
                     Field('Локальное имя', name),
-                    Field('Адрес сервера', host),
+                    if (source.text.trim().isEmpty)
+                      Field('Адрес сервера', host),
+                    Field(
+                      'Приватная конфигурация client.noct',
+                      source,
+                      obscure: true,
+                      changed: (_) => setState(() {}),
+                    ),
+                    Text(
+                      source.text.trim().isEmpty
+                          ? 'Без конфигурации профиль работает локально. Подключить сервер можно позже в настройках сети.'
+                          : 'Адрес и параметры TLS будут взяты из client.noct.',
+                    ),
+                    Space.gap,
                     Choice('Контейнер vault.bin', size, const {
                       64: '64 МБ',
                       128: '128 МБ',

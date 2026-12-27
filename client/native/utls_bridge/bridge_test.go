@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	utls "github.com/refraction-networking/utls"
 	pb "github.com/teri-farti/noct-Messenger/server/pkg/proto"
 	"google.golang.org/protobuf/proto"
 )
@@ -59,6 +60,36 @@ func TestVerifiedWebSocket(t *testing.T) {
 		if e != errTrust {
 			t.Fatal("accepted wrong pin")
 		}
+	}
+}
+
+func TestStandardTLSFallback(t *testing.T) {
+	srv := httptest.NewTLSServer(http.NotFoundHandler())
+	defer srv.Close()
+	pin := sha256.Sum256(srv.Certificate().RawSubjectPublicKeyInfo)
+	for _, tc := range []struct {
+		name, host string
+		pin, ech   []byte
+		accept     bool
+	}{
+		{"pinned", "127.0.0.1", pin[:], nil, true},
+		{"wrong pin", "127.0.0.1", make([]byte, 32), nil, false},
+		{"wrong SAN", "192.0.2.1", pin[:], nil, false},
+		{"required ECH", "127.0.0.1", pin[:], []byte{1}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := net.DialTimeout("tcp", srv.Listener.Addr().String(), time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer raw.Close()
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			_, err = standardHandshake(ctx, raw, &utls.Config{ServerName: tc.host, InsecureSkipVerify: true, VerifyConnection: pinVerifier(tc.host, tc.pin), EncryptedClientHelloConfigList: tc.ech})
+			if (err == nil) != tc.accept {
+				t.Fatalf("unexpected TLS result %v", err)
+			}
+		})
 	}
 }
 

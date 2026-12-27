@@ -19,6 +19,7 @@ class BridgeManager {
   BridgeManager({ChannelOpener open = openChannel}) : _open = open;
   final _changes = StreamController<RouteStatus>.broadcast();
   final List<VerifiedInvite> backups = [];
+  int _revision = 0;
   RouteStatus _status = RouteStatus.offline;
   RouteStatus get status => _status;
   Stream<RouteStatus> get changes => _changes.stream;
@@ -33,21 +34,35 @@ class BridgeManager {
     BridgeConfig direct, {
     String? proxy,
     bool bridgeOnly = false,
+    bool deferReady = false,
   }) async {
+    final revision = ++_revision;
+    Future<RecordChannel> connected(
+      RecordChannel channel,
+      RouteStatus status,
+    ) async {
+      if (revision != _revision) {
+        await channel.close();
+        throw const NetworkUnavailable();
+      }
+      _selected = status;
+      if (!deferReady) ready();
+      return channel;
+    }
+
     _set(RouteStatus.reconnecting);
     try {
       if (!bridgeOnly) {
         try {
           final socket = await _open(direct, proxy: proxy);
-          _set(RouteStatus.direct);
-          return socket;
+          return await connected(socket, RouteStatus.direct);
         } on NetworkUnavailable {
           /* Only transport failures permit another route. */
         }
       }
       backups.removeWhere((i) => i.expired);
       backups.shuffle(Random.secure());
-      while (backups.isNotEmpty) {
+      while (revision == _revision && backups.isNotEmpty) {
         final route = backups.removeLast();
         try {
           final socket = await _open(
@@ -55,19 +70,24 @@ class BridgeManager {
             proxy: proxy,
             invite: route.invite,
           );
-          _set(RouteStatus.bridge);
-          return socket;
+          return await connected(socket, RouteStatus.bridge);
         } on NetworkUnavailable {
           continue;
         }
       }
       throw const NetworkUnavailable();
     } catch (_) {
-      _set(RouteStatus.offline);
+      if (revision == _revision) _set(RouteStatus.offline);
       rethrow;
     }
   }
 
-  void disconnected() => _set(RouteStatus.offline);
+  RouteStatus _selected = RouteStatus.offline;
+  void ready() => _set(_selected);
+  void disconnected() {
+    _revision++;
+    _set(RouteStatus.offline);
+  }
+
   Future<void> dispose() => _changes.close();
 }

@@ -53,6 +53,7 @@ class _NativeEntryState extends ConsumerState<NativeEntry>
           widget.directory ?? (await getApplicationSupportDirectory()).path;
       if (!mounted) return;
       final store = ref.read(vaultProvider(dir));
+      await Directory(dir).create(recursive: true);
       final exists = await File('$dir/vault.bin').exists();
       if (exists) await store.startup();
       shell = await store.shell();

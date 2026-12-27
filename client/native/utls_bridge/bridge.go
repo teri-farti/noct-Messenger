@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	standard "crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/binary"
@@ -35,7 +36,7 @@ var errTrust = errors.New("connection rejected")
 var errNetwork = errors.New("network unavailable")
 
 func tcp(ctx context.Context, address, via string) (net.Conn, error) {
-	d := &net.Dialer{Timeout: 2 * time.Second}
+	d := &net.Dialer{Timeout: 4 * time.Second}
 	if via == "" {
 		return d.DialContext(ctx, "tcp", address)
 	}
@@ -97,6 +98,30 @@ func pinVerifier(host string, pin []byte) func(tls.ConnectionState) error {
 		return e
 	}
 }
+
+// A local preset construction failure occurs before any bytes are sent.
+// Never retry a failed verification or a rejected ECH handshake as plain TLS.
+func standardHandshake(ctx context.Context, c net.Conn, cfg *tls.Config) (net.Conn, error) {
+	if len(cfg.EncryptedClientHelloConfigList) != 0 {
+		return nil, errTrust
+	}
+	fallback := &standard.Config{ServerName: cfg.ServerName, MinVersion: standard.VersionTLS13, RootCAs: cfg.RootCAs, NextProtos: []string{"http/1.1"}}
+	if cfg.InsecureSkipVerify {
+		if cfg.VerifyConnection == nil {
+			return nil, errTrust
+		}
+		fallback.InsecureSkipVerify = true
+		fallback.VerifyConnection = func(st standard.ConnectionState) error {
+			return cfg.VerifyConnection(tls.ConnectionState{PeerCertificates: st.PeerCertificates})
+		}
+	}
+	conn := standard.Client(c, fallback)
+	if err := conn.HandshakeContext(ctx); err != nil {
+		return nil, err
+	}
+	return conn, nil
+}
+
 func handshake(ctx context.Context, c net.Conn, host, browser string, pin, ech []byte) (net.Conn, error) {
 	return verified(ctx, c, host, browser, pin, ech, nil)
 }
@@ -122,7 +147,7 @@ func verified(ctx context.Context, c net.Conn, host, browser string, pin, ech []
 	}
 	spec, e := tls.UTLSIdToSpec(id)
 	if e != nil {
-		return nil, e
+		return standardHandshake(ctx, c, cfg)
 	}
 	exts := spec.Extensions[:0]
 	for _, ext := range spec.Extensions {
@@ -137,13 +162,13 @@ func verified(ctx context.Context, c net.Conn, host, browser string, pin, ech []
 	spec.Extensions = exts
 	conn := tls.UClient(c, cfg, tls.HelloCustom)
 	if e = conn.ApplyPreset(&spec); e != nil {
-		return nil, e
+		return standardHandshake(ctx, c, cfg)
 	}
 	if e = conn.HandshakeContext(ctx); e != nil {
 		return nil, e
 	}
 	st := conn.ConnectionState()
-	if st.Version != tls.VersionTLS13 || len(ech) > 0 && !st.ECHAccepted {
+	if st.Version != tls.VersionTLS13 || st.NegotiatedProtocol != "" && st.NegotiatedProtocol != "http/1.1" || len(ech) > 0 && !st.ECHAccepted {
 		return nil, errTrust
 	}
 	return conn, nil
@@ -161,7 +186,7 @@ func connect(ctx context.Context, cfg *pb.BridgeConfig, via string, invite []byt
 		}
 		target = net.JoinHostPort(cfg.Upstream, "443")
 	}
-	tr := &http.Transport{ResponseHeaderTimeout: 2 * time.Second, MaxResponseHeaderBytes: 16384, DialTLSContext: func(_ context.Context, _, _ string) (net.Conn, error) {
+	tr := &http.Transport{ResponseHeaderTimeout: 4 * time.Second, MaxResponseHeaderBytes: 16384, DialTLSContext: func(_ context.Context, _, _ string) (net.Conn, error) {
 		raw, e := tcp(ctx, address, via)
 		if e != nil {
 			return nil, e
@@ -245,7 +270,7 @@ func socket(r *request) (any, error) {
 		if proto.Unmarshal(r.Data, &cfg) != nil {
 			return nil, errTrust
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 2200*time.Millisecond)
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
 		ws, e := connect(ctx, &cfg, r.Proxy, r.Invite)
 		if e != nil {

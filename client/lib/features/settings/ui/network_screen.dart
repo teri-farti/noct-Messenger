@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../bridges/qr_card_widget.dart';
 
+import '../../../core/network/bootstrap.dart';
 import '../../../core/theme/noct_theme.dart';
 import '../../../core/widgets/surfaces.dart';
 import '../../../generated/bridge.pb.dart';
@@ -76,8 +77,16 @@ class _NetworkState extends ConsumerState<NetworkScreen> {
     if ((ip && field('access').isNotEmpty || field('pin').isNotEmpty) &&
         base64Decode(field('pin')).length != 32)
       throw const FormatException('Для IP нужен SPKI SHA-256 в Base64.');
-    if (data['ech'] == true && (ip || base64Decode(field('config')).isEmpty))
+    if (!ip && field('pin').isNotEmpty)
+      throw const FormatException(
+        'Для домена используется системное хранилище сертификатов.',
+      );
+    if (data['ech'] == true && field('config').isEmpty) {
+      data['ech'] = false;
+    }
+    if (data['ech'] == true && (ip || base64Decode(field('config')).isEmpty)) {
       throw const FormatException('Для ECH нужны домен и ECHConfigList.');
+    }
   }
 
   Future<void> run(Future<void> Function() action) async {
@@ -100,20 +109,13 @@ class _NetworkState extends ConsumerState<NetworkScreen> {
 
   void importConfig() {
     try {
-      final cfg = BridgeConfig.fromBuffer(base64Decode(field('source')));
-      if (cfg.accessKey.length != 32 ||
-          cfg.port != 443 ||
-          cfg.host.isEmpty ||
-          !['chrome', 'firefox'].contains(cfg.utlsProfile))
-        throw const FormatException();
-      fields['host']!.text = cfg.host;
-      fields['access']!.text = base64Encode(cfg.accessKey);
-      fields['pin']!.text = base64Encode(cfg.pinnedSpkiSha256);
-      fields['config']!.text = base64Encode(cfg.echConfigList);
+      final cfg = parseBootstrap(field('source'));
+      for (final k in ['host', 'access', 'pin', 'config']) {
+        fields[k]!.text = cfg[k];
+      }
       fields['source']!.clear();
       setState(() {
-        data['tls'] = cfg.utlsProfile;
-        data['ech'] = cfg.echConfigList.isNotEmpty;
+        data.addAll(cfg);
       });
     } catch (_) {
       notice(context, 'Проверьте конфигурацию сервера');
@@ -121,6 +123,7 @@ class _NetworkState extends ConsumerState<NetworkScreen> {
   }
 
   Future<void> save() async {
+    diagnosis = null;
     validate();
     final routes = ref.read(routesProvider);
     if (field('invite').isNotEmpty) {
@@ -143,6 +146,20 @@ class _NetworkState extends ConsumerState<NetworkScreen> {
     await widget.connect();
     if (mounted) notice(context, 'Настройки сохранены');
   }
+
+  Future<void> check() async {
+    final engine = ref.read(messagesProvider);
+    final p = widget.p;
+    if (p.data['bridges'] != true && p.config.accessKey.length != 32) {
+      throw const FormatException('Сначала примените конфигурацию сервера.');
+    }
+    if (!engine.online) await widget.connect();
+    if (!mounted) return;
+    final result = await engine.diagnose();
+    if (mounted) setState(() => diagnosis = result);
+  }
+
+  String? diagnosis;
 
   Future<void> share() async {
     validate();
@@ -178,6 +195,14 @@ class _NetworkState extends ConsumerState<NetworkScreen> {
 
   @override
   Widget build(BuildContext context) => SheetPage('Сеть и Anti-DPI', [
+    OutlinedButton.icon(
+      onPressed: busy ? null : () => run(check),
+      icon: const Icon(Icons.network_check),
+      label: const Text('Проверить подключение'),
+    ),
+    Text(
+      busy ? 'Подождите…' : diagnosis ?? 'Проверяются сохранённые настройки.',
+    ),
     const Section('Сервер • TLS 1.3'),
     if (!kIsWeb) ...[
       input('source', 'Доверенный BridgeConfig • Base64', obscure: true),
@@ -194,7 +219,12 @@ class _NetworkState extends ConsumerState<NetworkScreen> {
         'chrome': 'Chrome',
         'firefox': 'Firefox',
       }, (v) => setState(() => data['tls'] = v)),
-      toggle('ech', 'ECH', hint: 'Только для доменного имени'),
+      toggle(
+        'ech',
+        'ECH',
+        hint:
+            'Без ECHConfigList используется uTLS без ECH. Для ECH нужен домен.',
+      ),
       if (data['ech'] == true) input('config', 'ECHConfigList • Base64'),
       toggle(
         'mesh',

@@ -82,7 +82,11 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.hub_outlined),
       title: const Text('Сеть и Anti-DPI'),
-      subtitle: const Text('uTLS, ECH, мосты и звонки'),
+      subtitle: Text(
+        kIsWeb
+            ? 'WebSocket, TLS и звонки'
+            : 'uTLS Chrome / Firefox · ECH · Карманный мост (QR) · TURN/443',
+      ),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => openPage(context, NetworkScreen(p, widget.connect)),
     ),

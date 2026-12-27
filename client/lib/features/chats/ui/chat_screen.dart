@@ -181,8 +181,7 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
   void _evict(TimelineEntry row) {
     if (player.current == row.seq) player.stop();
     if (row.payload.hasMedia()) {
-      final data = cache.remove(base64Encode(row.payload.media.mediaId));
-      if (data != null) secureZero(data);
+      _forget(base64Encode(row.payload.media.mediaId));
     }
   }
 
@@ -202,8 +201,18 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
     _load();
   }
 
+  ImageProvider _preview(Uint8List bytes) =>
+      ResizeImage(MemoryImage(bytes), width: 560);
+
+  void _forget(String id) {
+    final bytes = cache.remove(id);
+    if (bytes == null) return;
+    _preview(bytes).evict().ignore();
+    secureZero(bytes);
+  }
+
   void _remember(MediaKeyDescriptor d, Uint8List bytes) {
-    if (cache.length >= 4) secureZero(cache.remove(cache.keys.first)!);
+    if (cache.length >= 4) _forget(cache.keys.first);
     cache[base64Encode(d.mediaId)] = bytes;
   }
 
@@ -441,6 +450,12 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
         child: MessageBubble(sent: true, child: Text(notes[index])),
       );
     final e = entries[index], p = e.payload, sent = e.sent;
+    // Only show photos already sent from this session. Never fetch media
+    // or decode untrusted incoming files as a side effect of scrolling.
+    final photoBytes =
+        sent && p.hasMedia() && !p.media.hasVoice() && p.media.metadataStripped
+        ? cache[base64Encode(p.media.mediaId)]
+        : null;
     final above = index + 1 < entries.length && entries[index + 1].sent == sent,
         below = index > 0 && entries[index - 1].sent == sent;
     final time = DateTime.fromMillisecondsSinceEpoch(e.expires);
@@ -484,11 +499,29 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
                   else if (p.media.hasVoice())
                     VoiceMessageWidget(_voice(e), player)
                   else ...[
-                    TextButton.icon(
-                      onPressed: () => _view(p.media),
-                      icon: const Icon(Icons.image_outlined),
-                      label: const Text('Открыть фото'),
-                    ),
+                    if (photoBytes != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: GestureDetector(
+                            onTap: () => _view(p.media),
+                            child: Image(
+                              image: _preview(photoBytes),
+                              width: 278,
+                              height: 132,
+                              fit: BoxFit.cover,
+                              semanticLabel: 'Открыть фото',
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      TextButton.icon(
+                        onPressed: () => _view(p.media),
+                        icon: const Icon(Icons.image_outlined),
+                        label: const Text('Открыть фото'),
+                      ),
                     if (sent && p.media.metadataStripped) const MetadataBadge(),
                   ],
                   const SizedBox(height: 4),
@@ -513,10 +546,9 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
     input.dispose();
     _clearPhoto();
     player.dispose();
-    for (final bytes in cache.values) {
-      secureZero(bytes);
+    for (final key in cache.keys.toList()) {
+      _forget(key);
     }
-    cache.clear();
     super.dispose();
   }
 

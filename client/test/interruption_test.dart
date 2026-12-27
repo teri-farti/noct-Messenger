@@ -10,10 +10,11 @@ import 'package:record/record.dart';
 class _Microphone implements AudioRecorder {
   final stream = StreamController<Uint8List>(sync: true);
   final stopping = Completer<void>();
+  bool permission = true;
   int stops = 0;
   bool disposed = false;
   @override
-  Future<bool> hasPermission({bool request = true}) async => true;
+  Future<bool> hasPermission({bool request = true}) async => permission;
   @override
   Future<Stream<Uint8List>> startStream(RecordConfig config) async =>
       stream.stream;
@@ -27,7 +28,10 @@ class _Microphone implements AudioRecorder {
   @override
   Future<void> dispose() async {
     disposed = true;
-    await stream.close();
+    if (stream.hasListener)
+      await stream.close();
+    else
+      unawaited(stream.close());
   }
 
   @override
@@ -44,6 +48,14 @@ class _Elapsed implements Stopwatch {
 }
 
 void main() {
+  test('denied microphone leaves no live recorder or pending stop', () async {
+    final mic = _Microphone()..permission = false;
+    final recorder = VoiceRecorderEngine(microphone: mic);
+    await expectLater(recorder.start(() {}), throwsStateError);
+    expect(recorder.active, isFalse);
+    await recorder.dispose();
+    expect(mic.stops, 0);
+  });
   test('mic interruption, concurrent cancellation and disposal share a single stop', () async {
     final mic = _Microphone();
     final recorder = VoiceRecorderEngine(microphone: mic);
