@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+version=${GITHUB_REF_NAME:-v1.1.0}
+export VERSION=${version#v}
 arch=$(dpkg --print-architecture)
 export ARCH=$(uname -m)
 appdir=$PWD/build/AppDir
@@ -12,7 +14,7 @@ cp deploy/installers/noct.desktop "$pkg/usr/share/applications/"
 cp client/assets/icons/app-512.png "$pkg/usr/share/icons/hicolor/512x512/apps/noct.png"
 cat > "$pkg/DEBIAN/control" <<EOF
 Package: noct-messenger
-Version: ${GITHUB_REF_NAME#v}
+Version: $VERSION
 Architecture: $arch
 Maintainer: Noct <noreply@github.com>
 Depends: libopus0, libgtk-3-0, libsecret-1-0, libstdc++6, libsqlite3-0, libasound2t64, libpulse0, libayatana-appindicator3-1

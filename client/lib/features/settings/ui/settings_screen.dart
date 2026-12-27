@@ -15,6 +15,8 @@ import '../../chats/data/profile.dart';
 import 'network_screen.dart';
 import 'pin_options.dart';
 
+const appVersion = '1.1.0';
+
 class SettingsScreen extends ConsumerStatefulWidget {
   final Profile profile;
   final Future<void> Function() connect;
@@ -200,6 +202,8 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
         300: '5 минут',
       }, (n) => _run(() => p.appearance('delay', n))),
     ],
+    Space.gap,
+    const Center(child: Text('Noct $appVersion')),
   ]);
 }
 

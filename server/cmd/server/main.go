@@ -27,6 +27,8 @@ import (
 	pb "github.com/teri-farti/noct-Messenger/server/pkg/proto"
 )
 
+const AppVersion = "1.1.0"
+
 func health(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }
 func env(k, d string) string {
 	if v := os.Getenv(k); v != "" {
@@ -178,6 +180,10 @@ func exportConfig(dir string, blob []byte) error {
 	return os.Rename(f.Name(), filepath.Join(dir, "client.noct"))
 }
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		_, _ = io.WriteString(os.Stdout, "Noct "+AppVersion+"\n")
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if run(ctx) != nil {

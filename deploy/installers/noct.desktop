@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Noct
+X-AppImage-Version=1.1.0
 Exec=noct
 Icon=noct
 Terminal=false

@@ -15,9 +15,12 @@ native = client / 'native/utls_bridge'
 target = sys.argv[1]
 flutter = shutil.which('flutter') or 'flutter'
 flags = ['--release']
-if target in ('android', 'ios', 'macos', 'windows') and os.getenv('GITHUB_REF_TYPE') == 'tag':
-    flags += ['--build-name', os.environ['GITHUB_REF_NAME'].removeprefix('v'),
-              '--build-number', os.environ['GITHUB_RUN_NUMBER']]
+if os.getenv('GITHUB_REF_TYPE') == 'tag':
+    version = next(line.split()[1] for line in (client / 'pubspec.yaml').read_text().splitlines()
+                   if line.startswith('version:'))
+    if os.environ['GITHUB_REF_NAME'] != 'v' + version.split('+')[0]:
+        raise SystemExit('Tag does not match pubspec.yaml')
+    # Flutter uses the pubspec build number, including on workflow reruns.
 
 
 def run(*args, cwd=root, **env):

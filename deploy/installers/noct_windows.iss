@@ -1,4 +1,9 @@
+#ifndef Version
+#define Version "1.1.0"
+#endif
+
 [Setup]
+VersionInfoVersion={#Version}.2
 AppName=Noct
 AppVersion={#Version}
 DefaultDirName={localappdata}\Programs\Noct

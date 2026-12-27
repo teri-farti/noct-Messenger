@@ -42,11 +42,17 @@ macOS использует локальную ad hoc подпись при от�
 ```sh
 git switch main
 git pull --ff-only origin main
-git tag -a v1.0.0 -m "Noct 1.0.0"
-git push origin v1.0.0
+git tag -a v1.1.0 -m "Noct 1.1.0"
+git push origin v1.1.0
 ```
 
-Release загружает пакеты после успешной сборки всей матрицы. Скачайте вложения вместе,
+Release загружает пакеты после успешной сборки всей матрицы. При локальной подписи Android
+он создаёт черновик без APK и AAB. Подпишите оба APK и AAB из артефакта Android на доверенной машине
+или соберите их локально из того же тега. Проверьте APK через `apksigner verify`, а AAB через
+`jarsigner -verify`. Загрузите подписанные файлы, сформируйте и проверьте `SHA256SUMS.txt`
+по всем вложениям, затем опубликуйте релиз. Не добавляйте ключ или пароль в репозиторий.
+
+Скачайте вложения вместе,
 проверьте `gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt` при наличии доверенного ключа
 и `sha256sum -c SHA256SUMS.txt`. Web распакуйте на отдельном HTTPS-источнике с MIME application/wasm,
 заголовком CSP frame-ancestors 'none' и повторной проверкой кэша для index.html и sw.js.

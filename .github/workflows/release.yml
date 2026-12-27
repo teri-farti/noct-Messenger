@@ -50,7 +50,10 @@ jobs:
           cp client/build/app/outputs/flutter-apk/*.apk dist/
           cp client/build/app/outputs/bundle/release/*.aab dist/
           test "$(ls dist/*.apk | wc -l)" -eq 2
-          for apk in dist/*.apk; do unzip -Z1 "$apk" | grep 'libnoct_utls.so'; done
+          for apk in dist/*.apk; do
+            unzip -Z1 "$apk" > "$RUNNER_TEMP/apk-files"
+            grep -E '^lib/(arm64-v8a|armeabi-v7a)/libnoct_utls\.so$' "$RUNNER_TEMP/apk-files"
+          done
           unzip -Z1 dist/*.aab > "$RUNNER_TEMP/bundle-files"
           for abi in arm64-v8a armeabi-v7a; do
             grep -Fx "base/lib/$abi/libnoct_utls.so" "$RUNNER_TEMP/bundle-files"
@@ -70,7 +73,9 @@ jobs:
         run: |
           New-Item -ItemType Directory dist
           $bundle = 'client/build/windows/x64/runner/Release'
-          if (!(Test-Path "$bundle/noct_utls.dll")) { throw 'Missing FFI' }
+          foreach ($dll in "noct_utls.dll", "libopus_x64.dll", "libwebrtc.dll") {
+            if (!(Test-Path "$bundle/$dll")) { throw "Missing $dll" }
+          }
           Compress-Archive "$bundle/*" dist/Noct-Windows-x64.zip
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$($env:GITHUB_REF_NAME.Substring(1))" deploy/installers/noct_windows.iss
       - if: matrix.target == 'linux'
@@ -104,16 +109,31 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with:
           pattern: package-*
           merge-multiple: true
           path: dist
+      - name: Prepare release notes and check signing mode
+        env:
+          HAS_ANDROID_SIGNING: ${{ secrets.ANDROID_KEYSTORE_B64 != '' && secrets.ANDROID_STORE_PASS != '' && secrets.ANDROID_ALIAS != '' && secrets.ANDROID_KEY_PASS != '' }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          awk -v heading="[$version]" '/^## / {active=($2==heading); next} active {print}' CHANGELOG.md > notes.md
+          test -s notes.md
+          if [[ $HAS_ANDROID_SIGNING != true ]]; then
+            # Keep unsigned candidates in Actions for local signing only.
+            mkdir unsigned
+            mv dist/*.apk dist/*.aab unsigned/
+            echo 'LOCAL_SIGNING=1' >> "$GITHUB_ENV"
+          fi
       - working-directory: dist
         env:
           SIGNING_MATERIAL: ${{ secrets.GPG_PRIVATE_KEY }}
           SIGNING_PASS: ${{ secrets.GPG_PASSPHRASE }}
         run: |
+          if [[ ${LOCAL_SIGNING:-} == 1 ]]; then exit 0; fi
           sha256sum * > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           if [[ -n $SIGNING_MATERIAL ]]; then
@@ -125,4 +145,11 @@ jobs:
           fi
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        run: |
+          options=()
+          if [[ ${LOCAL_SIGNING:-} == 1 ]]; then
+            options+=(--draft)
+            echo "Sign Android artifacts locally, add them and the final SHA256SUMS.txt, then publish the draft." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Noct $GITHUB_REF_NAME" --notes-file notes.md "${options[@]}"
