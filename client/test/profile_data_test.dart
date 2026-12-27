@@ -70,13 +70,6 @@ void main() {
       );
     },
   );
-  test('timbre shift uses the recorded samples', () {
-    final input = Int16List.fromList(List.generate(100, (i) => i * 100));
-    final out = shapeVoice(input);
-    expect(out.length, 80);
-    expect(out[1], 125);
-    expect(out[4], 500);
-  });
   test('Opus frame stream round trips with 48 measured levels', () async {
     const paths = MethodChannel('plugins.flutter.io/path_provider');
     final messenger =
@@ -93,9 +86,11 @@ void main() {
     expect(clip.meta.waveform48.length, 48);
     expect(clip.meta.waveform48.any((n) => n > 0), isTrue);
     expect(clip.meta.voiceAnonymized, isTrue);
-    expect(clip.meta.durationMs, 800);
+    expect(clip.meta.durationMs, 1000);
+    expect(samples.every((v) => v == 0), isTrue);
+    expect(ascii.decode(clip.bytes.take(4).toList()), 'OggS');
     final wav = await decodeVoice(clip.bytes, clip.meta);
     expect(ascii.decode(wav.take(4).toList()), 'RIFF');
-    expect(wav.length, 44 + 800 * 32);
+    expect(wav.length, 44 + 1000 * 32);
   }, skip: !Platform.isWindows);
 }

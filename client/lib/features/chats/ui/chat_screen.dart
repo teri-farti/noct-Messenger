@@ -8,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/audio/voice_codec.dart';
+import '../../../core/audio/voice_player_engine.dart';
+import '../../../core/crypto/mlkem_ffi.dart' show secureZero;
 import '../../../core/crypto/pqxdh.dart';
 import '../../../core/media/media_sanitizer.dart';
 import '../../../core/media/media_transfer_service.dart';
@@ -21,6 +23,7 @@ import '../../../providers.dart';
 import '../data/profile.dart';
 import 'media_viewer.dart';
 import 'voice_input.dart';
+import 'voice_message_widget.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
   final Profile profile;
@@ -44,6 +47,33 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
   final input = FocusNode();
   final entries = <TimelineEntry>[];
   final cache = <String, Uint8List>{};
+  final mic = GlobalKey<VoiceInputState>();
+  late final player = VoicePlayerEngine(_nextVoice, () {
+    if (mounted) notice(context, 'Запись недоступна');
+  });
+
+  VoiceItem _voice(TimelineEntry row) => (
+    id: row.seq,
+    meta: row.payload.media.voice,
+    load: () => _download(row.payload.media),
+  );
+
+  VoiceItem? _nextVoice(int id) {
+    final index = entries.indexWhere((e) => e.seq == id);
+    if (!mounted || index <= 0) return null;
+    final row = entries[index - 1];
+    if (!row.payload.media.hasVoice() ||
+        fading.contains(row.seq) ||
+        row.expires <= DateTime.now().millisecondsSinceEpoch)
+      return null;
+    return _voice(row);
+  }
+
+  Future<void> stopAudio() async {
+    player.stop();
+    await mic.currentState?.cancel();
+  }
+
   final fading = <int>{};
   List<String> notes = [];
   late final peer = widget.id.isEmpty
@@ -141,8 +171,11 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   void _evict(TimelineEntry row) {
-    if (row.payload.hasMedia())
-      cache.remove(base64Encode(row.payload.media.mediaId));
+    if (player.current == row.seq) player.stop();
+    if (row.payload.hasMedia()) {
+      final data = cache.remove(base64Encode(row.payload.media.mediaId));
+      if (data != null && row.payload.media.hasVoice()) secureZero(data);
+    }
   }
 
   void update(DecryptedPayload payload) {
@@ -162,7 +195,7 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   void _remember(MediaKeyDescriptor d, Uint8List bytes) {
-    if (cache.length >= 4) cache.remove(cache.keys.first);
+    if (cache.length >= 4) secureZero(cache.remove(cache.keys.first)!);
     cache[base64Encode(d.mediaId)] = bytes;
   }
 
@@ -170,7 +203,15 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
     final known = cache[base64Encode(d.mediaId)];
     if (known != null) return known;
     final bytes = await Download(d).resume(ref.read(messagesProvider).relay);
-    if (!mounted) throw StateError('Locked');
+    if (!mounted ||
+        !entries.any(
+          (row) =>
+              base64Encode(row.payload.media.mediaId) ==
+              base64Encode(d.mediaId),
+        )) {
+      secureZero(bytes);
+      throw StateError('Expired');
+    }
     _remember(d, bytes);
     return bytes;
   }
@@ -403,7 +444,7 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
                   if (p.hasText())
                     Text(p.text, style: theme.textTheme.bodyLarge)
                   else if (p.media.hasVoice())
-                    VoicePlayer(p.media.voice, () => _download(p.media))
+                    VoiceMessageWidget(_voice(e), player)
                   else ...[
                     TextButton.icon(
                       onPressed: () => _view(p.media),
@@ -433,6 +474,10 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
     draft.dispose();
     input.dispose();
     _clearPhoto();
+    player.dispose();
+    for (final bytes in cache.values) {
+      secureZero(bytes);
+    }
     cache.clear();
     super.dispose();
   }
@@ -577,7 +622,7 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
                         peer != null &&
                             value.text.trim().isEmpty &&
                             photo == null
-                        ? VoiceInput(send)
+                        ? VoiceInput(send, player.stop, key: mic)
                         : IconButton(
                             tooltip: 'Отправить',
                             onPressed: busy ? null : send,

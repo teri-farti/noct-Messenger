@@ -37,6 +37,8 @@ The recipient authenticates, deduplicates by ID, commits ratchet and payload tog
 
 Decode the first image frame, apply orientation, rebuild from RGBA pixels and encode PNG allowing only IHDR, IDAT and IEND. Ignore the original filename. Use a random UUID as media_id and send the descriptor inside DecryptedPayload. For each file generate a new 32-byte key and random 16-byte nonce prefix. Encrypt up to 3884 bytes per chunk using XChaCha20-Poly1305. Append the 16-byte tag to the ciphertext. The nonce is nonce_prefix || uint64(index). Associated data is media_id || uint32(index) || uint32(total). Resume by zero-based chunk index with the same ciphertext. Never reuse the key and prefix for changed content. Client resume state lives in memory.
 
+New VoiceMeta.OPUS attachments use a single Ogg Opus stream (RFC 7845), mono 16 kHz input, 20 ms packets, 312 samples of pre-skip on the 48 kHz granule clock. The final granule equals duration_ms × 48 + 312. The Noct subset uses one lacing value per packet and no continuation pages. Waveform_48 stores 48 unsigned levels. For compatibility, readers also accept the previous uint16 big-endian packet lengths without Ogg. Older readers cannot play the new container.
+
 CallSignal travels inside the ratchet with a 16-byte call_id. OFFER and ANSWER carry 1..32 fragments of up to 1700 characters, indexed from zero. Reassemble before applying SDP. Buffer early ICE for the remote description. Relay-only mode uses iceTransportPolicy relay and a single [TURN URI](https://www.rfc-editor.org/rfc/rfc7065.html#section-3.1) of the form `turns:turn.example.org:443?transport=tcp`. Remove host and reflexive candidates and related addresses from outgoing signaling. The TURN host sees the connecting endpoint.
 
 ## TCP 443

@@ -59,13 +59,14 @@ class Download {
           chunk.total > 65536 ||
           chunk.total <= offset ||
           (_total != null && chunk.total != _total) ||
+          (_descriptor.hasVoice() && chunk.total > (8 << 20) ~/ _size + 1) ||
           _bytes.length > 128 << 20)
         throw const FormatException('Invalid media size');
       _total = chunk.total;
       _bytes.add(await MediaTransferService.openChunk(_descriptor, chunk));
       offset++;
     } while (offset < _total!);
-    final result = _bytes.toBytes();
+    final result = _bytes.takeBytes();
     if (_descriptor.metadataStripped) MediaSanitizer.validate(result);
     await client.complete(_descriptor.mediaId);
     return result;

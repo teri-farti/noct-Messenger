@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/audio/call_audio_config.dart';
 import '../../../core/crypto/pqxdh.dart';
 import '../../../generated/media_call.pb.dart';
 import '../../chats/data/message_engine.dart';
@@ -66,7 +67,8 @@ String relaySdp(String sdp) {
 class CallEngine {
   final MessageEngine messages;
   final TurnAccount? turn;
-  bool _closed = false;
+  bool _closed = false, _session = false;
+  final _config = CallAudioConfig();
   final ConfirmedPeer peer;
   final bool hideIp;
   final List<int> id;
@@ -91,16 +93,22 @@ class CallEngine {
   Future<void> start({required bool caller}) async {
     if (_connection != null) throw StateError('Already started');
     if (_closed || hideIp && turn == null) throw StateError('Check TURN');
-    final pc = await createPeerConnection(
-      turn?.configuration(hideIp) ?? {'iceServers': []},
-    );
-    if (_closed) {
-      await pc.close();
-      await pc.dispose();
-      return;
-    }
-    _connection = pc;
     try {
+      await CallAudioConfig.start();
+      if (_closed) {
+        await CallAudioConfig.close();
+        return;
+      }
+      _session = true;
+      final pc = await createPeerConnection(
+        turn?.configuration(hideIp) ?? {'iceServers': []},
+      );
+      if (_closed) {
+        await pc.close();
+        await pc.dispose();
+        return;
+      }
+      _connection = pc;
       pc.onTrack = (e) {
         if (e.streams.isNotEmpty && !_audio.isClosed)
           _audio.add(e.streams.first);
@@ -124,7 +132,7 @@ class CallEngine {
         );
       };
       final stream = await navigator.mediaDevices.getUserMedia({
-        'audio': true,
+        'audio': CallAudioConfig.constraints,
         'video': false,
       });
       if (_closed) {
@@ -152,8 +160,11 @@ class CallEngine {
   }
 
   Future<void> _local(RTCSessionDescription description, Kind kind) async {
-    await _connection!.setLocalDescription(description);
-    final text = hideIp ? relaySdp(description.sdp!) : description.sdp!;
+    final tuned = tuneOpusSdp(description.sdp!);
+    await _connection!.setLocalDescription(
+      RTCSessionDescription(tuned, description.type),
+    );
+    final text = hideIp ? relaySdp(tuned) : tuned;
     final count = (text.length + 1699) ~/ 1700;
     if (count > 32) throw const FormatException('SDP too large');
     for (var j = 0; j < count; j++) {
@@ -243,6 +254,8 @@ class CallEngine {
 
   Future<(String, String)> metrics() async {
     final stats = await _connection?.getStats() ?? <StatsReport>[];
+    final pc = _connection;
+    if (pc != null && _remote) await _config.adapt(pc, stats);
     String route = hideIp ? 'TURN/443 Anonymous Relay' : 'Поиск маршрута';
     String latency = '—', loss = '—';
     for (final r in stats) {
@@ -279,13 +292,17 @@ class CallEngine {
       pc.onIceCandidate = null;
       pc.onTrack = null;
     }
-    for (final track in _microphone?.getTracks() ?? <MediaStreamTrack>[]) {
-      await track.stop();
+    try {
+      for (final track in _microphone?.getTracks() ?? <MediaStreamTrack>[]) {
+        await track.stop();
+      }
+      await _microphone?.dispose();
+      _microphone = null;
+      await pc?.close();
+      await pc?.dispose();
+    } finally {
+      if (_session) await CallAudioConfig.close().catchError((Object _) {});
+      await _audio.close();
     }
-    await _microphone?.dispose();
-    _microphone = null;
-    await pc?.close();
-    await pc?.dispose();
-    await _audio.close();
   }
 }

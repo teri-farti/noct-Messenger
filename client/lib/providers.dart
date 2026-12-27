@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:record/record.dart';
 
+import 'core/audio/voice_recorder_engine.dart';
 import 'core/crypto/identity_manager.dart';
 import 'core/crypto/pqxdh.dart';
 import 'core/media/media_transfer_service.dart';
@@ -79,12 +79,7 @@ final callProvider = Provider.autoDispose.family<CallEngine, CallOptions>((
   return call;
 });
 final recorderProvider = Provider.autoDispose((ref) {
-  final recorder = AudioRecorder();
-  ref.onDispose(recorder.dispose);
+  final recorder = VoiceRecorderEngine();
+  ref.onDispose(() => recorder.dispose().ignore());
   return recorder;
 });
-final levelsProvider = StreamProvider.autoDispose(
-  (ref) => ref
-      .watch(recorderProvider)
-      .onAmplitudeChanged(const Duration(milliseconds: 80)),
-);

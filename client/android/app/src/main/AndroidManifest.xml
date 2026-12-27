@@ -6,9 +6,13 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
-    <application android:allowBackup="false" android:usesCleartextTraffic="false"
+    <application android:allowAudioPlaybackCapture="false" android:allowBackup="false" android:usesCleartextTraffic="false"
         android:label="Noct"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

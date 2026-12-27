@@ -66,7 +66,15 @@ NativeEntry owns a separate Navigator and ScaffoldMessenger per unlock. HomeShel
 
 Touch samples optionally supplement the native RNG during enrollment. Absent secondary PINs use random setup credentials retained only inside the encrypted primary profile until assignment. StagePIN checks the previous slot PIN without mounting it. Secure storage holds both possible bindings during replacement. A torn write within a wrap can still damage it. Profile preferences, verified contacts and TURN credentials live inside the mounted snapshot. Shell choices live in platform storage. The note scheduler can be changed inside an authorized second session. A sequence cursor reads 50 messages per page, including expiry. An accepted IP endpoint needs a trusted SPKI pin. Signed bridge invitations are single use and held in session memory only.
 
-Voice messages use mono 16 kHz PCM, optional pitch/formant shift, then 20 ms Opus frames with uint16 big-endian lengths. The shift also changes duration. Never promise speaker anonymity. Linux and macOS need a loadable libopus. Re-encode images before preview. The relay removes completed downloads. The open chat keeps at most four attachments in RAM. Device media pickers and audio plugins have their own cache lifetimes. Review them before deployment.
+Re-encode images before preview. The relay removes completed downloads. The open chat keeps at most four attachments in RAM. Device media pickers have their own cache lifetimes.
+
+## Voice and calls
+
+VoiceRecorderEngine requests platform NS, AGC and AEC for a 16 kHz mono stream (support depends on device), meters at 60 Hz and caps input at 120 seconds. Voice analysis uses energy VAD with 60 ms margins and 48 RMS bins. Tap the equalizer to mask or hold to adjust independent pitch and formant ratios. Native DSP runs in an isolate, warps the smoothed spectral envelope and uses resampling plus WSOLA to preserve duration. Web uses the main thread. Never promise speaker anonymity or perfect intelligibility. Test with consenting speakers before deployment.
+
+VoiceCodec writes Ogg Opus at 20 kb/s CBR on native and a 20 kb/s ceiling on Web. It still reads the old length-prefixed packets. Linux and macOS require libopus. Audio goes from authenticated Download to a memory WAV and SoLoud loadMem. Never use a temporary media file. Wipe owned PCM and release mixer sources on disposal. The OS, managed copies and plugin buffers are outside secureZero's control. Recheck storage traces on each platform.
+
+VoicePlayerEngine advances through adjacent timeline entries, with speech time stretching and mobile proximity routing. CallAudioConfig sets the WebRTC communication session before opening the microphone and tunes audio Opus only. RTCP remote loss controls 24/16/12 kb/s sender caps when supported. Keep relay-only filtering after SDP tuning. Run flutter test test/voice_dsp_test.dart test/call_audio_test.dart test/profile_data_test.dart. Verify live TURN/443, Bluetooth permissions, route changes, screen blanking and focus recovery on hardware.
 
 ## Lock, graphics and platform entry points
 

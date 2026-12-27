@@ -9,6 +9,24 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private val voice by lazy { VoiceRoute(this) }
+    private var pendingBluetooth: MethodChannel.Result? = null
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code == 7043) {
+            pendingBluetooth?.success(null)
+            pendingBluetooth = null
+        }
+    }
+
+    override fun onDestroy() {
+        voice.stop()
+        pendingBluetooth?.success(null)
+        pendingBluetooth = null
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         super.onCreate(savedInstanceState)
@@ -16,6 +34,29 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noct/audio")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "voice" -> {
+                            if (call.arguments == true) voice.start() else voice.stop()
+                            result.success(null)
+                        }
+                        "bluetooth" -> {
+                            val permission = android.Manifest.permission.BLUETOOTH_CONNECT
+                            if (android.os.Build.VERSION.SDK_INT >= 31 &&
+                                checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED &&
+                                pendingBluetooth == null) {
+                                pendingBluetooth = result
+                                requestPermissions(arrayOf(permission), 7043)
+                            } else result.success(null)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (_: RuntimeException) {
+                    result.error("AUDIO", "Audio route unavailable", null)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noct/privacy")
             .setMethodCallHandler { call, result ->
                 if (call.method != "icon" || call.arguments !is Boolean) {

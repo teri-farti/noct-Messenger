@@ -1,53 +1,42 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:record/record.dart';
 
 import '../../../core/audio/voice_codec.dart';
+import '../../../core/audio/voice_recorder_engine.dart';
 import '../../../core/widgets/surfaces.dart';
 import '../../../providers.dart';
 
 class VoiceInput extends ConsumerStatefulWidget {
   final Future<void> Function(VoiceClip clip) send;
-  const VoiceInput(this.send, {super.key});
+  final VoidCallback stopPlayback;
+  const VoiceInput(this.send, this.stopPlayback, {super.key});
   @override
-  ConsumerState<VoiceInput> createState() => _VoiceInputState();
+  ConsumerState<VoiceInput> createState() => VoiceInputState();
 }
 
-class _VoiceInputState extends ConsumerState<VoiceInput> {
+class VoiceInputState extends ConsumerState<VoiceInput> {
   bool masked = false, locked = false, recording = false, busy = false;
   int run = 0;
-  final raw = BytesBuilder(copy: false);
-  StreamSubscription<Uint8List>? sub;
   Timer? timer;
   int seconds = 0;
-  late AudioRecorder recorder;
+  late VoiceRecorderEngine recorder;
+  VoiceWarp warp = const VoiceWarp();
+
   Future<void> _start() async {
     if (recording || busy) return;
+    widget.stopPlayback();
     final current = ++run;
     setState(() {
       recording = true;
       seconds = 0;
     });
     try {
-      if (!await recorder.hasPermission()) throw StateError('Permission');
+      await recorder.start(() {
+        if (mounted && run == current) _finish(false);
+      });
       if (!mounted || current != run) return;
-      final stream = await recorder.startStream(
-        const RecordConfig(
-          encoder: AudioEncoder.pcm16bits,
-          sampleRate: 16000,
-          numChannels: 1,
-        ),
-      );
-      if (!mounted || current != run) {
-        await recorder.cancel();
-        return;
-      }
-      sub = stream.listen((bytes) {
-        if (raw.length + bytes.length <= 3840000) raw.add(bytes);
-      }, onError: (_) => _finish(false));
       timer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (!mounted) return;
         setState(() => seconds++);
@@ -56,42 +45,85 @@ class _VoiceInputState extends ConsumerState<VoiceInput> {
     } catch (_) {
       if (mounted && current == run) {
         notice(context, 'Нет доступа к микрофону');
-        _finish(false);
+        await _finish(false);
       }
     }
   }
 
+  Future<void> cancel() => _finish(false);
+
   Future<void> _finish(bool send) async {
     if (!recording) return;
-    run++;
+    final current = ++run;
     timer?.cancel();
     setState(() {
-      recording = false;
-      locked = false;
+      recording = locked = false;
       busy = true;
     });
     try {
-      await recorder.stop();
-      await sub?.cancel();
-      sub = null;
-      final pcm = raw.takeBytes();
-      try {
-        if (send && mounted) {
-          if (pcm.length < 3200) {
-            notice(context, 'Удерживайте микрофон для записи');
-            return;
-          }
-          final clip = await encodeVoice(pcm, masked);
-          if (mounted) await widget.send(clip);
-        }
-      } finally {
-        pcm.fillRange(0, pcm.length, 0);
-      }
+      final clip = await recorder.finish(
+        send: send,
+        masked: masked,
+        warp: warp,
+      );
+      if (mounted && current == run && clip != null) await widget.send(clip);
+    } on NoSpeech {
+      if (mounted)
+        notice(context, 'Речь не обнаружена. Удерживайте микрофон для записи');
     } catch (_) {
-      if (mounted) notice(context, 'Не удалось обработать запись');
+      if (mounted && send) notice(context, 'Не удалось обработать запись');
     } finally {
-      raw.clear();
       if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _tune() async {
+    var pitch = warp.pitch, formant = warp.formant;
+    final result = await showModalBottomSheet<VoiceWarp>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (_, update) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Изменение голоса'),
+                const Text('Даже с фильтром голос могут узнать.'),
+                Text('Высота тона  ${((pitch - 1) * 100).round()}%'),
+                Slider(
+                  min: .82,
+                  max: 1.18,
+                  divisions: 36,
+                  value: pitch,
+                  onChanged: (v) => update(() => pitch = v),
+                ),
+                Text('Форманты  ${((formant - 1) * 100).round()}%'),
+                Slider(
+                  min: .82,
+                  max: 1.18,
+                  divisions: 36,
+                  value: formant,
+                  onChanged: (v) => update(() => formant = v),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(
+                    ctx,
+                    VoiceWarp(pitch: pitch, formant: formant),
+                  ),
+                  child: const Text('Применить'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (mounted && result != null) {
+      setState(() {
+        warp = result;
+        masked = (warp.pitch - 1).abs() + (warp.formant - 1).abs() > .001;
+      });
     }
   }
 
@@ -99,9 +131,8 @@ class _VoiceInputState extends ConsumerState<VoiceInput> {
   void dispose() {
     run++;
     timer?.cancel();
-    sub?.cancel();
-    if (recording) recorder.cancel().ignore();
-    raw.clear();
+    if (recording)
+      recorder.finish(send: false, masked: false, warp: warp).ignore();
     super.dispose();
   }
 
@@ -117,13 +148,34 @@ class _VoiceInputState extends ConsumerState<VoiceInput> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (recording)
+          SizedBox(
+            width: 24,
+            height: 24,
+            child: StreamBuilder<double>(
+              stream: recorder.levels,
+              builder: (_, state) => Center(
+                child: SizedBox(
+                  width: 18,
+                  height: 3 + (state.data ?? 0) * 21,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.error,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (recording)
           Text(
             '${seconds}с',
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         if (!recording)
           IconButton(
-            tooltip: 'Анонимайзер голоса',
+            tooltip: 'Анонимайзер • удерживайте для настройки',
+            onLongPress: _tune,
             isSelected: masked,
             icon: const Icon(Icons.graphic_eq),
             selectedIcon: Icon(

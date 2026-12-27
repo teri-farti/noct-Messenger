@@ -30,7 +30,7 @@ class HomeShell extends ConsumerStatefulWidget {
   ConsumerState<HomeShell> createState() => _HomeState();
 }
 
-class _HomeState extends ConsumerState<HomeShell> {
+class _HomeState extends ConsumerState<HomeShell> with WidgetsBindingObserver {
   Profile get p => widget.profile;
   final search = FocusNode();
   var chat = GlobalKey<ChatScreenState>();
@@ -44,6 +44,7 @@ class _HomeState extends ConsumerState<HomeShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (p.decoy) selected = '';
     HardwareKeyboard.instance.addHandler(_keys);
     events = ref
@@ -75,6 +76,14 @@ class _HomeState extends ConsumerState<HomeShell> {
     _connect().catchError((Object e) {
       if (mounted) notice(context, 'Проверьте параметры сети');
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      chat.currentState?.stopAudio().ignore();
+    }
   }
 
   Future<void> _connect() async {
@@ -144,6 +153,8 @@ class _HomeState extends ConsumerState<HomeShell> {
     try {
       final turn = p.turn, relay = p.relay || offer?.forceTurn443 == true;
       if (relay && turn == null) throw ArgumentError();
+      await chat.currentState?.stopAudio();
+      if (!mounted) return;
       if (offer != null) {
         stream.add(offer);
         final accept = await showDialog<bool>(
@@ -237,6 +248,7 @@ class _HomeState extends ConsumerState<HomeShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_keys);
     events?.cancel();
     local?.cancel();
