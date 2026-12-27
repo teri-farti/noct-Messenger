@@ -30,6 +30,13 @@ func TestBundle(t *testing.T) {
 	if err := ValidateBundle(b); err != nil {
 		t.Fatal(err)
 	}
+	for _, sig := range [][]byte{b.SignedPrekeySig, b.PqLastResortSig} {
+		sig[0] ^= 1
+		if ValidateBundle(b) == nil {
+			t.Fatal("changed prekey signature accepted")
+		}
+		sig[0] ^= 1
+	}
 	b.PqOneTimeId = 3
 	if ValidateBundle(b) == nil {
 		t.Fatal("incomplete tuple accepted")

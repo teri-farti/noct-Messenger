@@ -45,9 +45,15 @@ class PanicController {
   }
 
   bool expired(int now, {int? trustedUtc}) {
-    if (days == null || now < observed) return false;
+    if (days == null || now < observed || (suspect != null && now < suspect!)) {
+      suspect = null;
+      return false;
+    }
     const hour = 3600000;
-    if (trustedUtc != null && (trustedUtc - now).abs() > 300000) return false;
+    if (trustedUtc != null && (trustedUtc - now).abs() > 300000) {
+      suspect = null;
+      return false;
+    }
     if (now - observed > 12 * hour &&
         trustedUtc == null &&
         now - lastReal >= days! * 24 * hour) {

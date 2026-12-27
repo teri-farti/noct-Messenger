@@ -11,8 +11,16 @@ class VoiceWarp {
   const VoiceWarp({this.pitch = 1.14, this.formant = 1.08});
 }
 
-/// 16 kHz, mono. The caller owns [pcm] and wipes it after this operation.
+/// Takes ownership of this 16 kHz mono view, including on failure.
 Int16List shapeVoice(Int16List pcm, [VoiceWarp warp = const VoiceWarp()]) {
+  try {
+    return _shape(pcm, warp);
+  } finally {
+    secureZero(Uint8List.sublistView(pcm));
+  }
+}
+
+Int16List _shape(Int16List pcm, VoiceWarp warp) {
   final p = warp.pitch, f = warp.formant;
   if (!(p >= .8 && p <= 1.2 && f >= .8 && f <= 1.2)) {
     throw ArgumentError('Voice ratio');

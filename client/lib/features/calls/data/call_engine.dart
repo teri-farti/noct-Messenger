@@ -35,6 +35,7 @@ class TurnAccount {
 }
 
 String? relayCandidate(String candidate) {
+  if (candidate.contains(RegExp(r'[\r\n]'))) return null;
   final fields = candidate.trim().split(RegExp(r'\s+'));
   if (fields.length < 8 ||
       fields[6] != 'typ' ||
@@ -191,7 +192,7 @@ class CallEngine {
         await close();
         return;
       case Kind.ICE:
-        final candidate = signal.forceTurn443
+        final candidate = hideIp
             ? relayCandidate(signal.iceCandidate)
             : signal.iceCandidate;
         if (candidate == null ||
@@ -224,7 +225,10 @@ class CallEngine {
         final raw = List.generate(_count!, (i) => _parts[i]!).join();
         final offer = signal.kind == Kind.OFFER;
         await pc.setRemoteDescription(
-          RTCSessionDescription(raw, offer ? 'offer' : 'answer'),
+          RTCSessionDescription(
+            hideIp ? relaySdp(raw) : raw,
+            offer ? 'offer' : 'answer',
+          ),
         );
         _remote = true;
         for (final c in _waiting) {

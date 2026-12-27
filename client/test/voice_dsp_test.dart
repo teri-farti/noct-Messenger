@@ -44,6 +44,17 @@ void main() {
     expect(levels.skip(16).take(16), everyElement(64));
     expect(levels.skip(32), everyElement(255));
   });
+  test('DSP clears only its PCM view, including rejected settings', () {
+    final raw = Int16List.fromList([7, 42, -42, 8]);
+    expect(
+      () => shapeVoice(
+        Int16List.sublistView(raw, 1, 3),
+        const VoiceWarp(pitch: 2),
+      ),
+      throwsArgumentError,
+    );
+    expect(raw, [7, 0, 0, 8]);
+  });
   test('pitch changes frequency, preserves duration and avoids clipping', () {
     for (final ratio in [.85, 1.15]) {
       final src = tone(16017, 200, level: 32767);
@@ -69,9 +80,11 @@ void main() {
         v[i] += partial[i];
       }
     }
+    final original = energyAt(v, 1500) / energyAt(v, 1700);
     final out = shapeVoice(v, const VoiceWarp(pitch: 1, formant: 1.16));
     expect(energyAt(out, 100), greaterThan(100 * energyAt(out, 116)));
-    expect(energyAt(v, 1500), greaterThan(energyAt(v, 1700)));
+    expect(original, greaterThan(1));
+    expect(v, everyElement(0));
     expect(energyAt(out, 1700), greaterThan(energyAt(out, 1500)));
   });
   test(

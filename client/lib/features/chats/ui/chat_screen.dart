@@ -356,8 +356,30 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
     );
     if (!mounted) return;
     if (choice == 1) _reply(row);
-    if (choice == 2)
-      await Clipboard.setData(ClipboardData(text: row.payload.text));
+    if (choice == 2) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Скопировать в системный буфер?'),
+          content: const Text(
+            'Текст может сохраниться в истории буфера обмена и стать доступным другим приложениям.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Отмена'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Копировать'),
+            ),
+          ],
+        ),
+      );
+      if (mounted && confirmed == true) {
+        await Clipboard.setData(ClipboardData(text: row.payload.text));
+      }
+    }
     if (choice == 3 && mounted) {
       try {
         await ref.read(messagesProvider).destroy(peer!, row.payload.messageId);

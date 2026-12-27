@@ -55,12 +55,14 @@ class Download {
   Future<Uint8List> resume(RelayClient client) async {
     do {
       final chunk = await client.download(_descriptor.mediaId, offset);
-      if (chunk.total == 0 ||
+      if (chunk.index != offset ||
+          chunk.total == 0 ||
           chunk.total > 65536 ||
           chunk.total <= offset ||
           (_total != null && chunk.total != _total) ||
           (_descriptor.hasVoice() && chunk.total > (8 << 20) ~/ _size + 1) ||
-          _bytes.length > 128 << 20)
+          _bytes.length + chunk.ciphertext.length - 16 >
+              (_descriptor.hasVoice() ? 8 << 20 : 128 << 20))
         throw const FormatException('Invalid media size');
       _total = chunk.total;
       _bytes.add(await MediaTransferService.openChunk(_descriptor, chunk));
