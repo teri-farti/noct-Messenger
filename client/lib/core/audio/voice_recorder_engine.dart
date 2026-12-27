@@ -9,7 +9,9 @@ import 'voice_analysis.dart';
 import 'voice_codec.dart';
 
 class VoiceRecorderEngine {
-  final _mic = AudioRecorder();
+  final AudioRecorder _mic;
+  VoiceRecorderEngine({AudioRecorder? microphone})
+    : _mic = microphone ?? AudioRecorder();
   final _levels = StreamController<double>.broadcast();
   Stream<double> get levels => _levels.stream;
   StreamSubscription<Uint8List>? _subscription;
@@ -18,6 +20,7 @@ class VoiceRecorderEngine {
   int _used = 0;
   double _peak = 0;
   Future<void>? _opening;
+  Future<VoiceClip?>? _finishing;
   bool _closed = false;
   bool get active => _buffer != null;
 
@@ -36,7 +39,8 @@ class VoiceRecorderEngine {
   );
 
   Future<void> start(void Function() onFailure) {
-    if (_closed || active) throw StateError('Recorder busy');
+    if (_closed || active || _finishing != null)
+      throw StateError('Recorder busy');
     _buffer = Uint8List(voiceRate * maxVoiceSeconds * 2);
     _used = 0;
     _peak = 0;
@@ -51,7 +55,15 @@ class VoiceRecorderEngine {
       await _mic.cancel();
       return;
     }
-    _subscription = stream.listen(_append, onError: (Object _) => onFailure());
+    void interrupted() {
+      if (active && !_closed) onFailure();
+    }
+
+    _subscription = stream.listen(
+      _append,
+      onError: (Object _) => interrupted(),
+      onDone: interrupted,
+    );
     _meter = Timer.periodic(const Duration(microseconds: 16667), (_) {
       _levels.add(_peak);
       _peak *= .77;
@@ -77,7 +89,14 @@ class VoiceRecorderEngine {
     required bool send,
     required bool masked,
     required VoiceWarp warp,
-  }) async {
+  }) {
+    if (_finishing != null) return _finishing!;
+    return _finishing = _finish(send, masked, warp).whenComplete(() {
+      _finishing = null;
+    });
+  }
+
+  Future<VoiceClip?> _finish(bool send, bool masked, VoiceWarp warp) async {
     final buffer = _buffer;
     if (buffer == null) return null;
     _buffer = null;

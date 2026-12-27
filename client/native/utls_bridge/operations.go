@@ -17,7 +17,7 @@ type request struct {
 	Op, Dir                     string
 	Size                        int
 	ID, Pin, Peer, Bundle, Data []byte
-	Pins                        [][]byte
+	Pins, IDs                   [][]byte
 	Expires                     int64
 }
 
@@ -92,6 +92,8 @@ func mounted(active *core.Vault, r *request) (any, error) {
 		return active.Receive(r.Peer, r.Data, time.Now())
 	case "pending":
 		return active.Pending()
+	case "ackMany":
+		return true, active.AckMany(r.IDs)
 	case "ack":
 		return true, active.Ack(r.ID)
 	case "note":

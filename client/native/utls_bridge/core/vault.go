@@ -2,7 +2,7 @@ package core
 
 import (
 	"bytes"
-
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"os"
@@ -71,13 +71,43 @@ func EnrollPrepared(dir string, mib int, pins [][]byte, notes bool, p *Provision
 			}
 		}
 	}
-	f, e := os.OpenFile(filepath.Join(dir, "vault.bin"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
-	if e != nil {
-		return nil, e
+	return createVaultFile(dir, func(f *os.File) ([]byte, error) {
+		return populateVault(f, mib, pins, notes, p, profile)
+	})
+}
+
+// O_EXCL gives this operation ownership of exactly one new file. A short
+// write or failed sync must not strand a partial vault and block enrollment.
+func createVaultFile(dir string, populate func(*os.File) ([]byte, error)) ([]byte, error) {
+	path := filepath.Join(dir, "vault.bin")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
 	}
-	defer f.Close()
+	original, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	id, err := populate(f)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		if current, e := os.Lstat(path); e == nil && os.SameFile(original, current) {
+			err = errors.Join(err, os.Remove(path))
+		}
+		return nil, err
+	}
+	return id, nil
+}
+
+func populateVault(f *os.File, mib int, pins [][]byte, notes bool, p *Provisioning, profile []byte) ([]byte, error) {
+	var e error
+	block := make([]byte, 1<<20)
 	for range mib {
-		if _, e = f.Write(random(1 << 20)); e != nil {
+		rand.Read(block)
+		if _, e = f.Write(block); e != nil {
 			return nil, e
 		}
 	}
@@ -92,6 +122,9 @@ func EnrollPrepared(dir string, mib int, pins [][]byte, notes bool, p *Provision
 	for j, k := range [][]byte{real, other} {
 		v := &Vault{file: f, key: k, arena: int64(mib << 19), Decoy: j == 1}
 		if e = v.restore(nil); e != nil {
+			if v.db != nil {
+				v.db.Close()
+			}
 			return nil, e
 		}
 		e = v.Update(func(tx *sql.Tx) error {
@@ -198,19 +231,31 @@ func Unlock(dir string, id, pin []byte) (*Vault, error) {
 			return nil, e
 		}
 	}
+	// Read both small descriptors before allocating a snapshot. A torn
+	// newest body falls back to the last complete generation.
+	var banks [2]bankInfo
+	for n := range banks {
+		banks[n], e = v.readDescriptor(n)
+		if e != nil {
+			return nil, e
+		}
+	}
+	if banks[1].version > banks[0].version {
+		banks[0], banks[1] = banks[1], banks[0]
+	}
 	var latest []byte
 	defer func() { clear(latest) }()
-	for bank := range 2 {
-		data, version, err := v.readBank(bank)
-		if err != nil {
-			return nil, err
+	for _, bank := range banks {
+		if bank.version == 0 {
+			continue
 		}
-		if version > v.generation {
-			clear(latest)
-			latest = data
-			v.generation = version
-		} else {
-			clear(data)
+		latest, e = v.readBody(bank)
+		if e != nil {
+			return nil, e
+		}
+		if latest != nil {
+			v.generation = bank.version
+			break
 		}
 	}
 	if latest == nil {
@@ -236,29 +281,38 @@ func (v *Vault) bank(n int) (int64, int64, []byte) {
 // authenticated descriptor commits its length, generation and ciphertext hash.
 const descriptor = 40 + 8 + 4 + 32
 
-func (v *Vault) readBank(n int) ([]byte, uint64, error) {
+type bankInfo struct {
+	offset, length int64
+	version        uint64
+	ad, meta       []byte
+}
+
+func (v *Vault) readDescriptor(n int) (bankInfo, error) {
 	off, size, ad := v.bank(n)
 	header := make([]byte, descriptor)
 	if _, e := v.file.ReadAt(header, off); e != nil {
-		return nil, 0, e
+		return bankInfo{}, e
 	}
 	meta, e := decrypt(v.key, header, ad)
 	if e != nil {
-		return nil, 0, nil
+		return bankInfo{}, nil
 	}
 	length := int64(be.Uint32(meta[8:]))
 	if length < 40 || length > size-descriptor {
-		return nil, 0, ErrInvalid
+		return bankInfo{}, ErrInvalid
 	}
-	body := make([]byte, length)
-	if _, e = v.file.ReadAt(body, off+descriptor); e != nil {
-		return nil, 0, e
+	return bankInfo{off + descriptor, length, be.Uint64(meta), ad, meta}, nil
+}
+
+func (v *Vault) readBody(bank bankInfo) ([]byte, error) {
+	body := make([]byte, bank.length)
+	if _, e := v.file.ReadAt(body, bank.offset); e != nil {
+		return nil, e
 	}
-	if !bytes.Equal(digest(body), meta[12:]) {
-		return nil, 0, nil
+	if !bytes.Equal(digest(body), bank.meta[12:]) {
+		return nil, nil
 	}
-	raw, e := decrypt(v.key, body, join(ad, meta[:8]))
-	return raw, be.Uint64(meta), e
+	return decrypt(v.key, body, join(bank.ad, bank.meta[:8]))
 }
 
 const schema = `
@@ -271,6 +325,10 @@ const historySchema = `
 CREATE TABLE IF NOT EXISTS scheduled(id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS sent(id BLOB PRIMARY KEY,peer BLOB NOT NULL, data BLOB,expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS recalled(peer BLOB NOT NULL,id BLOB NOT NULL,expires INTEGER NOT NULL,PRIMARY KEY(peer,id));
+CREATE INDEX IF NOT EXISTS inbox_expiry ON inbox(expires);
+CREATE INDEX IF NOT EXISTS sent_expiry ON sent(expires);
+CREATE INDEX IF NOT EXISTS outbox_expiry ON pending_outbox(expires);
+CREATE INDEX IF NOT EXISTS recalled_expiry ON recalled(expires);
 CREATE INDEX IF NOT EXISTS received_peer ON inbox(peer,expires);
 CREATE INDEX IF NOT EXISTS sent_peer ON sent(peer,expires);
 ` + timelineSchema

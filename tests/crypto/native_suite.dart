@@ -65,6 +65,10 @@ void main() {
       expect(await db.pending(), hasLength(4));
       await db.acknowledge(messages.first.deliveryId);
       expect(await db.pending(), hasLength(3));
+      await db.acknowledgeMany(
+        messages.skip(1).map((m) => m.deliveryId).toList(),
+      );
+      expect(await db.pending(), isEmpty);
       await vault.unlock(pin(1));
       expect(await identity.safetyNumber(a), digits);
       final changed = SealedEnvelope.fromBuffer(messages.last.writeToBuffer());

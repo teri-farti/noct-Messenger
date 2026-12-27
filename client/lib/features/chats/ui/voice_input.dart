@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/audio/ui_sound_engine.dart';
 import '../../../core/audio/voice_codec.dart';
 import '../../../core/audio/voice_recorder_engine.dart';
+import '../../../core/crypto/mlkem_ffi.dart' show secureZero;
 import '../../../core/widgets/surfaces.dart';
 import '../../../providers.dart';
 
@@ -58,7 +59,11 @@ class VoiceInputState extends ConsumerState<VoiceInput> {
     }
   }
 
-  Future<void> cancel() => _finish(false);
+  Future<void> cancel() {
+    // Invalidate pending encoding as well as a live microphone stream.
+    if (busy) run++;
+    return _finish(false);
+  }
 
   Future<void> _finish(bool send) async {
     if (!recording) return;
@@ -74,7 +79,10 @@ class VoiceInputState extends ConsumerState<VoiceInput> {
         masked: masked,
         warp: warp,
       );
-      if (!mounted || current != run) return;
+      if (!mounted || current != run) {
+        if (clip != null) secureZero(clip.bytes);
+        return;
+      }
       widget.sounds.recording(false);
       if (clip == null) {
         widget.sounds.emit(UiCue.cancel);

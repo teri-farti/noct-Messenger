@@ -21,7 +21,7 @@ class CallScreen extends ConsumerStatefulWidget {
   ConsumerState<CallScreen> createState() => _CallState();
 }
 
-class _CallState extends ConsumerState<CallScreen> {
+class _CallState extends ConsumerState<CallScreen> with WidgetsBindingObserver {
   late final CallEngine engine;
   StreamSubscription<void>? subscription;
   Timer? timer;
@@ -32,6 +32,7 @@ class _CallState extends ConsumerState<CallScreen> {
   void initState() {
     super.initState();
     engine = ref.read(callProvider(widget.options));
+    WidgetsBinding.instance.addObserver(this);
     route = engine.hideIp ? 'TURN/443 Anonymous Relay' : 'Поиск маршрута';
     _start();
   }
@@ -82,7 +83,17 @@ class _CallState extends ConsumerState<CallScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Leave the microphone muted until the participant explicitly resumes it.
+    if (mounted && !ended && state != AppLifecycleState.resumed && !muted) {
+      engine.mute(true);
+      setState(() => muted = true);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     timer?.cancel();
     subscription?.cancel();
     if (!ended) engine.hangUp().ignore();

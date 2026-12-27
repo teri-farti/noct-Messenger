@@ -25,3 +25,23 @@ func TestFrames(t *testing.T) {
 		t.Fatal("limit")
 	}
 }
+
+func TestFrameReuse(t *testing.T) {
+	var buf [4096]byte
+	for _, size := range []int{4090, 1, 400, 0} {
+		body := bytes.Repeat([]byte{22}, size)
+		copy(buf[6:], body)
+		k := byte(2)
+		if size == 0 {
+			k = 0
+		}
+		record, err := FrameInto(buf[:], k, buf[6:6+size], true)
+		if err != nil || &record[0] != &buf[0] {
+			t.Fatal("buffer not reused")
+		}
+		kind, got, err := Parse(record, true)
+		if err != nil || kind != k || !bytes.Equal(got, body) {
+			t.Fatal("reused payload changed")
+		}
+	}
+}

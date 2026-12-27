@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"sync"
 	"time"
 
 	bolt "go.etcd.io/bbolt"
@@ -21,16 +22,73 @@ var queue = []byte("queue")
 var due = []byte("due")
 var totals = []byte("limits")
 
-type Store struct{ DB *bolt.DB }
+type Store struct {
+	DB      *bolt.DB
+	queueMu sync.Mutex
+	waiting *queueBatch
+}
+
+type queueBatch struct {
+	writes []func(*bolt.Tx) error
+	done   chan struct{}
+	err    error
+}
+
+// Keep collecting requests while a previous writer is syncing to disk. A
+// fixed timer alone can leave a backlog of small, separately synced batches.
+// Each caller waits for the commit, including the caller that runs the batch.
+func (s *Store) writeQueue(fn func(*bolt.Tx) error) error {
+	s.queueMu.Lock()
+	b := s.waiting
+	leader := b == nil
+	if leader {
+		b = &queueBatch{done: make(chan struct{})}
+		s.waiting = b
+	}
+	b.writes = append(b.writes, fn)
+	if len(b.writes) == 512 {
+		s.waiting = nil
+	}
+	s.queueMu.Unlock()
+	if !leader {
+		<-b.done
+		return b.err
+	}
+
+	time.Sleep(8 * time.Millisecond)
+	detach := func() {
+		s.queueMu.Lock()
+		if s.waiting == b {
+			s.waiting = nil
+		}
+		s.queueMu.Unlock()
+	}
+	// Release waiters even if a callback panics and its writer unwinds.
+	b.err = bolt.ErrTxClosed
+	defer func() {
+		if b.err != nil {
+			// Update may fail to acquire a transaction, e.g. after Close.
+			detach()
+		}
+		close(b.done)
+	}()
+	b.err = s.DB.Update(func(tx *bolt.Tx) error {
+		detach()
+		for _, write := range b.writes {
+			if err := write(tx); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return b.err
+}
 
 func Open(path string) (*Store, error) {
 	db, e := bolt.Open(path, 0600, &bolt.Options{Timeout: time.Second})
 	if e != nil {
 		return nil, e
 	}
-	// Amortize durable queue writes and receipts over a small window. Batch
-	// callbacks may be retried, so all side effects stay inside the transaction.
-	db.MaxBatchDelay = 25 * time.Millisecond
 	e = db.Update(func(tx *bolt.Tx) error {
 		for _, name := range [][]byte{keys, queue, due, totals} {
 			if _, e := tx.CreateBucketIfNotExists(name); e != nil {
@@ -151,19 +209,23 @@ func (s *Store) Put(env *pb.SealedEnvelope, now time.Time) error {
 	if e != nil || len(data) > 4090 {
 		return ErrInvalid
 	}
-	return s.DB.Batch(func(tx *bolt.Tx) error {
+	// Validation failures are local to the caller. Check before mutating
+	// anything so an invalid item cannot roll back unrelated valid writes.
+	var rejected error
+	e = s.writeQueue(func(tx *bolt.Tx) error {
 		q, lim := tx.Bucket(queue), tx.Bucket(totals)
 		owner := env.RecipientToken
 		k := append(bytes.Clone(owner), env.DeliveryId...)
 		if old := q.Get(k); old != nil {
-			if bytes.Equal(old[8:], data) {
-				return nil
+			if !bytes.Equal(old[8:], data) {
+				rejected = ErrInvalid
 			}
-			return ErrInvalid
+			return nil
 		}
 		n, total := number(lim, owner), number(lim, global)
 		if n >= 2048 || total >= 500000 {
-			return ErrInvalid
+			rejected = ErrInvalid
+			return nil
 		}
 		if e := set(lim, owner, n+1); e != nil {
 			return e
@@ -177,6 +239,10 @@ func (s *Store) Put(env *pb.SealedEnvelope, now time.Time) error {
 		}
 		return tx.Bucket(due).Put(append(bytes.Clone(expiry), k...), nil)
 	})
+	if e != nil {
+		return e
+	}
+	return rejected
 }
 func drop(tx *bolt.Tx, k []byte) error {
 	q, lim := tx.Bucket(queue), tx.Bucket(totals)
@@ -202,7 +268,7 @@ func (s *Store) Ack(owner, id []byte) error {
 	if len(owner) != 32 || len(id) != 16 {
 		return ErrInvalid
 	}
-	return s.DB.Batch(func(tx *bolt.Tx) error { return drop(tx, append(bytes.Clone(owner), id...)) })
+	return s.writeQueue(func(tx *bolt.Tx) error { return drop(tx, append(bytes.Clone(owner), id...)) })
 }
 func (s *Store) Purge(now time.Time) error {
 	return s.DB.Update(func(tx *bolt.Tx) error {

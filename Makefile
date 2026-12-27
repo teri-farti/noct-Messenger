@@ -6,6 +6,7 @@ endif
 PROTOC ?= protoc
 SCHEMAS := proto/bridge.proto proto/media_call.proto proto/envelope.proto
 DEVICE ?= web-server
+TEST_CONCURRENCY ?= 2
 HOST_OS := $(shell go env GOOS)
 LIB_EXT := so
 EXE :=
@@ -56,7 +57,7 @@ test-all: build-utls deps
 	go -C server build -o ../build/noct$(EXE) ./cmd/server
 	go -C server test -race ./...
 	go -C client/native/utls_bridge test -race ./...
-	cd client && $(FLUTTER) test --no-pub -r expanded
+	cd client && $(FLUTTER) test --no-pub --concurrency=$(TEST_CONCURRENCY) -r expanded
 	$(MAKE) -o proto test-fuzz
 	$(MAKE) -o proto test-chaos
 	$(MAKE) -o proto test-load

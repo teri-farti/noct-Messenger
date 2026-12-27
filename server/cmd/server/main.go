@@ -93,7 +93,7 @@ func run(parent context.Context) error {
 	limit := uint64(media.DefaultQuota)
 	if v := os.Getenv("NOCT_MEDIA_QUOTA"); v != "" && v != "4GB" {
 		limit, e = strconv.ParseUint(v, 10, 64)
-		if e != nil || limit == 0 {
+		if e != nil || limit == 0 || limit > media.DefaultQuota {
 			return errors.New("invalid media quota")
 		}
 	}

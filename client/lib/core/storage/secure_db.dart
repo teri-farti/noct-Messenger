@@ -3,6 +3,17 @@ import 'dart:convert';
 import '../../generated/envelope.pb.dart';
 import '../crypto/mlkem_ffi.dart';
 
+/// Anchor displayed deadlines once. A wall clock adjustment during an open
+/// conversation must not lengthen or shorten the next scheduled animation.
+class TimelineClock {
+  final int _origin;
+  final Stopwatch _elapsed;
+  TimelineClock({DateTime Function() wall = DateTime.now, Stopwatch? elapsed})
+    : _origin = wall().millisecondsSinceEpoch,
+      _elapsed = (elapsed ?? Stopwatch())..start();
+  int get now => _origin + _elapsed.elapsedMilliseconds;
+}
+
 class TimelineEntry {
   final int seq, expires;
   final bool sent;
@@ -52,6 +63,11 @@ class SecureDb {
     for (final entry in await native('pending') as List)
       SealedEnvelope.fromBuffer(base64Decode(entry)),
   ];
+  Future<void> acknowledgeMany(List<List<int>> ids) async {
+    if (ids.length == 1) return acknowledge(ids.single);
+    await native('ackMany', {'ids': ids.map(base64Encode).toList()});
+  }
+
   Future<void> acknowledge(List<int> id) async {
     await native('ack', {'id': base64Encode(id)});
   }

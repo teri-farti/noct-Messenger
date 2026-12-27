@@ -177,6 +177,8 @@ func (r *Router) isTurn(host, proto string) bool {
 	return r.TURNHost != "" && strings.EqualFold(host, r.TURNHost) || host == "" && proto == "stun.turn"
 }
 
+var tunnelBuffers = sync.Pool{New: func() any { return new([32 << 10]byte) }}
+
 // Tunnel copies the already TLS-terminated TURN stream or a bridge's nested TLS stream.
 func Tunnel(ctx context.Context, c net.Conn, target string) {
 	dst, e := (&net.Dialer{Timeout: 4 * time.Second}).DialContext(ctx, "tcp", target)
@@ -189,13 +191,30 @@ func Tunnel(ctx context.Context, c net.Conn, target string) {
 		return
 	}
 	done := make(chan struct{}, 2)
-	copyOne := func(to, from net.Conn) { _, _ = io.Copy(to, from); done <- struct{}{} }
+	copyOne := func(to, from net.Conn) {
+		// TLS requires a userspace buffer in both directions. Avoid TCP's
+		// generic fallback allocation while preserving direct TCP splicing.
+		if _, encrypted := c.(*tls.Conn); encrypted {
+			buf := tunnelBuffers.Get().(*[32 << 10]byte)
+			_, _ = io.CopyBuffer(struct{ io.Writer }{to}, struct{ io.Reader }{from}, buf[:])
+			clear(buf[:])
+			tunnelBuffers.Put(buf)
+		} else {
+			_, _ = io.Copy(to, from)
+		}
+		done <- struct{}{}
+	}
 	go copyOne(c, dst)
 	go copyOne(dst, c)
+	remaining := 2
 	select {
 	case <-ctx.Done():
 	case <-done:
+		remaining--
 	}
 	dst.Close()
 	c.Close()
+	for range remaining {
+		<-done
+	}
 }

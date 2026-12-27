@@ -121,6 +121,7 @@ class MediaTransferService {
       );
       final total = (data.length + _size - 1) ~/ _size;
       if (total > 65536) throw const FormatException('Image too large');
+      final key = SecretKey(d.key);
       final chunks = <MediaChunkUpload>[];
       for (int j = 0; j < total; j++) {
         final box = await cipher.encrypt(
@@ -129,7 +130,7 @@ class MediaTransferService {
             j * _size,
             min((j + 1) * _size, data.length),
           ),
-          secretKey: SecretKey(d.key),
+          secretKey: key,
           nonce: _nonce(d, j),
           aad: _ad(d, j, total),
         );
@@ -138,7 +139,9 @@ class MediaTransferService {
             mediaId: d.mediaId,
             index: j,
             total: total,
-            ciphertext: [...box.cipherText, ...box.mac.bytes],
+            ciphertext: Uint8List(box.cipherText.length + box.mac.bytes.length)
+              ..setAll(0, box.cipherText)
+              ..setAll(box.cipherText.length, box.mac.bytes),
           ),
         );
       }

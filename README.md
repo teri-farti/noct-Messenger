@@ -46,7 +46,7 @@ For server and bridge configuration, see [Development](docs/DEVELOPMENT.md#relay
 - [x] Relay, TLS multiplexer and bridge node
 - [x] Flutter transport, media and call services
 - [ ] Native runner packaging, device tests and end-to-end call validation
-- [ ] Opus audio pipeline, optional voice processing and UI sound pack
+- [x] Opus audio pipeline, optional voice processing and UI sound pack
 - [ ] Independent security audit and reproducible builds
 
 ## License

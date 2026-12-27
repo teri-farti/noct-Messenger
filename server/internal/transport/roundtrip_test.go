@@ -9,6 +9,40 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// Compare the allocation cost of the same serialized envelope before socket I/O.
+func BenchmarkEncodeEnvelope(b *testing.B) {
+	p := &pb.SealedEnvelope{RecipientToken: make([]byte, 32), DeliveryId: make([]byte, 16),
+		SealedBody: make([]byte, 400), ExpiresUnixMs: 1800000000000,
+	}
+	b.Run("separate", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			data, err := proto.Marshal(p)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if _, err := obfuscation.Frame(1, data, true); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("pooled", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			buf := frames.Get().(*[4096]byte)
+			data, err := (proto.MarshalOptions{}).MarshalAppend(buf[6:6], p)
+			if err != nil {
+				b.Fatal(err)
+			}
+			_, err = obfuscation.FrameInto(buf[:], 1, data, true)
+			putFrame(buf)
+			if err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}
+
 // Vary application data while keeping records within the wire contract.
 func FuzzRecordRoundTrip(f *testing.F) {
 	f.Add([]byte("binary payload"), uint32(12), true)

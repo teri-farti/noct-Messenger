@@ -23,18 +23,23 @@ DynamicLibrary noctLibrary() {
   );
 }
 
-Object? _invoke(Map<String, Object?> request) {
-  final lib = noctLibrary();
-  final call = lib
-      .lookupFunction<
-        Pointer<Utf8> Function(Pointer<Uint8>, Int32),
-        Pointer<Utf8> Function(Pointer<Uint8>, int)
-      >('NoctInvoke');
-  final release = lib
-      .lookupFunction<
-        Void Function(Pointer<Utf8>),
-        void Function(Pointer<Utf8>)
-      >('NoctFree');
+typedef _InvokeNative = Pointer<Utf8> Function(Pointer<Uint8>, Int32);
+typedef _ReleaseNative = Void Function(Pointer<Utf8>);
+
+// Keep the library loaded in the owning isolate. Only the two process-local
+// symbol addresses cross into short-lived workers, never a library handle.
+final _library = noctLibrary();
+final _symbols = (
+  _library.lookup<NativeFunction<_InvokeNative>>('NoctInvoke').address,
+  _library.lookup<NativeFunction<_ReleaseNative>>('NoctFree').address,
+);
+
+Object? _invoke(Map<String, Object?> request, (int, int) symbols) {
+  final call = Pointer<NativeFunction<_InvokeNative>>.fromAddress(symbols.$1)
+      .asFunction<Pointer<Utf8> Function(Pointer<Uint8>, int)>();
+  final release = Pointer<NativeFunction<_ReleaseNative>>.fromAddress(
+    symbols.$2,
+  ).asFunction<void Function(Pointer<Utf8>)>();
   final raw = utf8.encode(jsonEncode(request));
   final ptr = calloc<Uint8>(raw.length);
   final memory = ptr.asTypedList(raw.length)..setAll(0, raw);
@@ -57,8 +62,10 @@ Object? _invoke(Map<String, Object?> request) {
 
 int _mount = 0;
 int get currentMount => _mount;
-Future<Object?> _run(Map<String, Object?> request) =>
-    Isolate.run(() => _invoke(request));
+Future<Object?> _run(Map<String, Object?> request) {
+  final symbols = _symbols;
+  return Isolate.run(() => _invoke(request, symbols));
+}
 
 /// Bind queued work to the profile that requested it, even if a different
 /// isolate reaches Go after a lock or profile change.

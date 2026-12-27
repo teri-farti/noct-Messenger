@@ -28,7 +28,7 @@ class _NativeEntryState extends ConsumerState<NativeEntry>
     with WidgetsBindingObserver {
   VaultContainer? vault;
   Profile? profile;
-  bool setup = false, busy = false, hidden = false;
+  bool setup = false, busy = false, hidden = false, locking = false;
   String? error;
   Map<String, dynamic> shell = {};
   Timer? deadline;
@@ -121,14 +121,14 @@ class _NativeEntryState extends ConsumerState<NativeEntry>
       this.calculator = calculator || shell['calculator'] == true;
       profile = null;
       error = null;
-      busy = true;
+      locking = busy = true;
     });
     try {
       await Future.wait([vault!.lock(), messages.stop(), mesh.stop()]);
     } catch (_) {
       error = 'Ошибка блокировки. Закройте приложение.';
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) setState(() => locking = busy = false);
     }
   }
 
@@ -218,6 +218,8 @@ class _NativeEntryState extends ConsumerState<NativeEntry>
               MaterialPageRoute(builder: (_) => HomeShell(p, _lock)),
         ),
       );
+    // Do not accept input that _unlock would discard during asynchronous teardown.
+    if (locking) return const Center(child: CircularProgressIndicator());
     if (calculator)
       return DecoyCalculatorScreen(_unlock, quiet: shell['quiet'] == true);
     return PinLockScreen(

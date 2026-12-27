@@ -300,9 +300,26 @@ func (v *Vault) Pending() ([][]byte, error) {
 	return list, rows.Err()
 }
 func (v *Vault) Ack(id []byte) error {
+	return v.AckMany([][]byte{id})
+}
+
+// A batch is committed as a single authenticated snapshot.
+func (v *Vault) AckMany(ids [][]byte) error {
+	if len(ids) == 0 || len(ids) > 128 {
+		return ErrInvalid
+	}
+	for _, id := range ids {
+		if len(id) != 16 {
+			return ErrInvalid
+		}
+	}
 	return v.Update(func(tx *sql.Tx) error {
-		_, e := tx.Exec("DELETE FROM pending_outbox WHERE id=?", id)
-		return e
+		for _, id := range ids {
+			if _, err := tx.Exec("DELETE FROM pending_outbox WHERE id=?", id); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 

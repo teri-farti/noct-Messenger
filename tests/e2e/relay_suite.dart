@@ -114,6 +114,19 @@ void main() {
         return s;
       }
 
+      for (var n = 0; n < 16; n++) {
+        final route = BridgeConfig.fromBuffer(cfg.writeToBuffer())
+          ..utlsProfile = n.isEven ? 'firefox' : 'chrome';
+        final channel = await openChannel(route);
+        try {
+          expect(
+            await channel.incoming.first.timeout(const Duration(seconds: 5)),
+            hasLength(4096),
+          );
+        } finally {
+          await channel.close();
+        }
+      }
       final b = await connect(1);
       final bob = await identity.pair();
       await b.publish();

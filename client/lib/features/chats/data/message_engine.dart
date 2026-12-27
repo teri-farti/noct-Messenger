@@ -45,6 +45,7 @@ class MessageEngine {
     var attempt = 0;
     while (running()) {
       RelayClient? active;
+      StreamSubscription<void>? inbox;
       try {
         final socket = await routes.connect(
           config,
@@ -60,10 +61,11 @@ class MessageEngine {
         if (!running()) return;
         _relay = active;
         final current = active;
-        current.inbox
-            .asyncMap((env) async {
+        inbox = current.inbox
+            .asyncMap<void>((env) async {
               if (!running()) return;
               final candidate = await const SealedSender().sender(env);
+              if (!running()) return;
               final peer = await resolve(candidate);
               if (peer != null && running()) {
                 await accept(peer, env);
@@ -72,7 +74,12 @@ class MessageEngine {
                 await current.publishIfNeeded();
               }
             })
-            .listen((_) {}, onError: _events.addError);
+            .listen(
+              null,
+              onError: (Object error) {
+                if (running() && !_events.isClosed) _events.addError(error);
+              },
+            );
         _flush();
         await active.publish();
         attempt = 0;
@@ -83,7 +90,11 @@ class MessageEngine {
         if (!running()) return;
       } finally {
         if (identical(_relay, active)) _relay = null;
-        await active?.close();
+        try {
+          await inbox?.cancel();
+        } finally {
+          await active?.close();
+        }
         if (epoch == _epoch) routes.disconnected();
       }
       if (running())
@@ -99,8 +110,9 @@ class MessageEngine {
 
   Future<void> stop() async {
     _epoch++;
-    await _relay?.close();
+    final current = _relay;
     _relay = null;
+    await current?.close();
     routes.disconnected();
   }
 
@@ -120,7 +132,11 @@ class MessageEngine {
             () => identical(active, _relay) && mount == currentMount,
           )
           .catchError((Object e) async {
-            _events.addError(e);
+            if (!_events.isClosed &&
+                identical(active, _relay) &&
+                currentMount == mount) {
+              _events.addError(e);
+            }
             await active.close();
           }),
     );

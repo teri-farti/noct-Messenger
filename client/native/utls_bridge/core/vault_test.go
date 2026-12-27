@@ -2,8 +2,12 @@ package core
 
 import (
 	"bytes"
+	"database/sql"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -75,5 +79,106 @@ func TestInterruptedCommit(t *testing.T) {
 	defer v.Close()
 	if v.Decoy {
 		t.Fatal("wrong slot")
+	}
+}
+
+func TestIncompleteEnrollment(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "vault.bin")
+	for _, mib := range []int64{64, 128} {
+		_, err := createVaultFile(dir, func(f *os.File) ([]byte, error) {
+			if _, err := f.WriteAt([]byte{1}, mib<<12); err != nil {
+				return nil, err
+			}
+			return nil, syscall.ENOSPC
+		})
+		if !errors.Is(err, syscall.ENOSPC) {
+			t.Fatal(err)
+		}
+		if _, err = os.Stat(path); !os.IsNotExist(err) {
+			t.Fatal("partial file left behind")
+		}
+	}
+	if err := os.WriteFile(path, []byte("existing"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := createVaultFile(dir, nil); !os.IsExist(err) {
+		t.Fatal("opened existing vault")
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != "existing" {
+		t.Fatal("existing data changed")
+	}
+}
+
+func TestBatchAckDurability(t *testing.T) {
+	dir := t.TempDir()
+	pins := [][]byte{random(16), random(16), random(16)}
+	id, err := Create(dir, 64, pins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := Unlock(dir, id, pins[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	keys := [][]byte{random(16), random(16), random(16), random(16)}
+	err = v.Update(func(tx *sql.Tx) error {
+		for _, k := range keys {
+			if _, err := tx.Exec("INSERT INTO pending_outbox VALUES(?,?,?)", k, k, time.Now().Add(time.Hour).UnixMilli()); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := v.generation
+	if err = v.AckMany([][]byte{keys[0], nil}); err == nil {
+		t.Fatal("invalid batch accepted")
+	}
+	if rows, err := v.Pending(); err != nil || len(rows) != 4 {
+		t.Fatal("partial commit")
+	}
+	if err = v.AckMany(keys); err != nil || v.generation != before+1 {
+		t.Fatal("expected one snapshot", err)
+	}
+	v.Close()
+	v, err = Unlock(dir, id, pins[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	if rows, err := v.Pending(); err != nil || len(rows) != 0 {
+		t.Fatal("acks lost after reopen")
+	}
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 1 || files[0].Name() != "vault.bin" {
+		t.Fatal("unexpected sidecar")
+	}
+}
+
+func BenchmarkUnlockAndReadProfile(b *testing.B) {
+	for _, size := range []int{64, 128} {
+		b.Run(fmt.Sprintf("%dMiB", size), func(b *testing.B) {
+			pins := [][]byte{random(16), random(16), random(16)}
+			dir := b.TempDir()
+			id, err := EnrollPrepared(dir, size, pins, false, nil, []byte("{}"))
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				v, err := Unlock(dir, id, pins[0])
+				if err != nil {
+					b.Fatal(err)
+				}
+				_, err = v.Profile()
+				v.Close()
+				if err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }

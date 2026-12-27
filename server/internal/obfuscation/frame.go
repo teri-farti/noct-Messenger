@@ -9,6 +9,11 @@ import (
 var ErrFrame = errors.New("invalid frame")
 
 func Frame(kind byte, data []byte, fixed bool) ([]byte, error) {
+	return FrameInto(nil, kind, data, fixed)
+}
+
+// FrameInto accepts a caller-owned buffer. Payloads may already be encoded at offset 6.
+func FrameInto(dst []byte, kind byte, data []byte, fixed bool) ([]byte, error) {
 	if kind > 6 || (kind == 0) != (len(data) == 0) || len(data) > 4090 {
 		return nil, ErrFrame
 	}
@@ -21,7 +26,10 @@ func Frame(kind byte, data []byte, fixed bool) ([]byte, error) {
 			}
 		}
 	}
-	b := make([]byte, size)
+	if cap(dst) < size {
+		dst = make([]byte, size)
+	}
+	b := dst[:size]
 	copy(b, []byte{'N', 'C', 1, kind})
 	binary.BigEndian.PutUint16(b[4:], uint16(len(data)))
 	copy(b[6:], data)

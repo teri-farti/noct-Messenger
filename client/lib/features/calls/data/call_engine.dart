@@ -68,7 +68,7 @@ String relaySdp(String sdp) {
 class CallEngine {
   final MessageEngine messages;
   final TurnAccount? turn;
-  bool _closed = false, _session = false;
+  bool _closed = false, _session = false, _muted = false;
   final _config = CallAudioConfig();
   final ConfirmedPeer peer;
   final bool hideIp;
@@ -145,6 +145,7 @@ class CallEngine {
       }
       _microphone = stream;
       for (final track in stream.getAudioTracks()) {
+        track.enabled = !_muted;
         await pc.addTrack(track, stream);
       }
       if (caller) await _local(await pc.createOffer(), Kind.OFFER);
@@ -251,6 +252,7 @@ class CallEngine {
   }
 
   void mute(bool value) {
+    _muted = value;
     for (final track in _microphone?.getAudioTracks() ?? <MediaStreamTrack>[]) {
       track.enabled = !value;
     }

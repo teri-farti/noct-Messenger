@@ -224,11 +224,16 @@ var sockets sync.Map
 var serial atomic.Int64
 var socketEpoch atomic.Uint64
 
+func releaseSocket(id int64) {
+	if value, ok := sockets.LoadAndDelete(id); ok {
+		value.(*websocket.Conn).CloseNow()
+	}
+}
+
 func closeSockets() {
 	socketEpoch.Add(1)
 	sockets.Range(func(k, v any) bool {
-		sockets.Delete(k)
-		v.(*websocket.Conn).CloseNow()
+		releaseSocket(k.(int64))
 		return true
 	})
 }
@@ -249,8 +254,7 @@ func socket(r *request) (any, error) {
 		id := serial.Add(1)
 		sockets.Store(id, ws)
 		if socketEpoch.Load() != epoch {
-			sockets.Delete(id)
-			ws.CloseNow()
+			releaseSocket(id)
 			return nil, errTrust
 		}
 		return id, nil
@@ -269,9 +273,11 @@ func socket(r *request) (any, error) {
 		defer cancel()
 		typ, data, e := ws.Read(ctx)
 		if e != nil {
+			releaseSocket(r.Handle)
 			return nil, errNetwork
 		}
 		if typ != websocket.MessageBinary || len(data) != 4096 {
+			releaseSocket(r.Handle)
 			return nil, errTrust
 		}
 		return data, nil
@@ -282,12 +288,12 @@ func socket(r *request) (any, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if ws.Write(ctx, websocket.MessageBinary, r.Data) != nil {
+			releaseSocket(r.Handle)
 			return nil, errNetwork
 		}
 		return true, nil
 	case "close":
-		sockets.Delete(r.Handle)
-		ws.CloseNow()
+		releaseSocket(r.Handle)
 		return true, nil
 	}
 	return nil, errTrust

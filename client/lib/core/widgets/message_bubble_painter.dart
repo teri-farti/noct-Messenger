@@ -1,4 +1,19 @@
+import 'package:intl/intl.dart' show Bidi;
 import 'package:material_ui/material_ui.dart';
+
+class MessageText extends StatelessWidget {
+  final String value;
+  const MessageText(this.value, {super.key});
+  @override
+  Widget build(BuildContext context) => Text(
+    value,
+    softWrap: true,
+    textDirection: Bidi.detectRtlDirectionality(value)
+        ? TextDirection.rtl
+        : TextDirection.ltr,
+    style: Theme.of(context).textTheme.bodyLarge,
+  );
+}
 
 class MessageBubblePainter extends CustomPainter {
   final Color color;

@@ -22,14 +22,29 @@ class JitteredOutbox {
       while (online()) {
         final pending = await db.pending();
         if (pending.isEmpty) return;
-        for (final item in pending) {
-          await Future<void>.delayed(Duration(milliseconds: nextDelay()));
-          if (!online()) return;
-          if (item.expiresUnixMs.toInt() >
-              DateTime.now().millisecondsSinceEpoch)
-            await store(item);
-          if (!online()) return;
-          await db.acknowledge(item.deliveryId);
+        final confirmed = <List<int>>[];
+        Future<void> commit() async {
+          if (confirmed.isEmpty || !online()) return;
+          final batch = List<List<int>>.of(confirmed);
+          confirmed.clear();
+          await db.acknowledgeMany(batch);
+        }
+
+        try {
+          for (final item in pending) {
+            await Future<void>.delayed(Duration(milliseconds: nextDelay()));
+            if (!online()) return;
+            if (item.expiresUnixMs.toInt() >
+                DateTime.now().millisecondsSinceEpoch) {
+              await store(item);
+            }
+            if (!online()) return;
+            confirmed.add(item.deliveryId);
+            if (confirmed.length >= 4) await commit();
+          }
+        } finally {
+          // A profile change leaves any uncommitted IDs for idempotent replay.
+          await commit();
         }
       }
     });

@@ -22,10 +22,18 @@ import (
 var ErrInvalid = errors.New("invalid or unauthenticated input")
 var be = binary.BigEndian
 
-func random(n int) []byte       { b := make([]byte, n); rand.Read(b); return b }
-func join(b ...[]byte) []byte   { return bytes.Join(b, nil) }
-func u32(n uint32) []byte       { return be.AppendUint32(nil, n) }
-func digest(b ...[]byte) []byte { a := sha256.Sum256(join(b...)); return a[:] }
+func random(n int) []byte     { b := make([]byte, n); rand.Read(b); return b }
+func join(b ...[]byte) []byte { return bytes.Join(b, nil) }
+func u32(n uint32) []byte     { return be.AppendUint32(nil, n) }
+func digest(b ...[]byte) []byte {
+	// Snapshot bodies already occupy one contiguous buffer.
+	if len(b) == 1 {
+		a := sha256.Sum256(b[0])
+		return a[:]
+	}
+	a := sha256.Sum256(join(b...))
+	return a[:]
+}
 func derive(input, salt []byte, label string, n int) []byte {
 	// All lengths and labels are protocol constants below HKDF's output bound.
 	k, _ := hkdf.Key(sha256.New, input, salt, "Noct/"+label+"/v1", n)

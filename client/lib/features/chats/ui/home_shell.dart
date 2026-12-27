@@ -105,8 +105,7 @@ class _HomeState extends ConsumerState<HomeShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     p.sounds.cover(state != AppLifecycleState.resumed);
-    if (state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.paused) {
+    if (state != AppLifecycleState.resumed) {
       chat.currentState?.stopAudio().ignore();
     }
   }

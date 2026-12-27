@@ -4,8 +4,14 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.server
     mem_limit: 1g
+    cpus: 2.0
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     environment:
       GOMEMLIMIT: 768MiB
+      GOMAXPROCS: "2"
       NOCT_ACCESS_KEY: ${NOCT_ACCESS_KEY:?provide a 32-byte base64url access key}
       NOCT_DOMAIN: ${NOCT_DOMAIN:-}
       NOCT_PUBLIC_IP: ${NOCT_PUBLIC_IP:-94.249.171.83}

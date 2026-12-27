@@ -27,6 +27,9 @@ type Quota struct {
 }
 
 func New(db *bolt.DB, limit uint64) (*Quota, error) {
+	if limit > DefaultQuota {
+		return nil, ErrMedia
+	}
 	if limit == 0 {
 		limit = DefaultQuota
 	}

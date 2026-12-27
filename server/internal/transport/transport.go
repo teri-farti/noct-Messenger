@@ -5,12 +5,14 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"errors"
-	"github.com/coder/websocket"
-	"google.golang.org/protobuf/proto"
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/coder/websocket"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/teri-farti/noct-Messenger/server/internal/auth"
 	"github.com/teri-farti/noct-Messenger/server/internal/media"
@@ -38,8 +40,21 @@ type link struct {
 	owner []byte
 }
 
+var frames = sync.Pool{New: func() any { return new([4096]byte) }}
+
+func putFrame(b *[4096]byte) {
+	clear(b[:])
+	frames.Put(b)
+}
+
 func (l *link) write(k byte, data []byte) error {
-	frame, e := obfuscation.Frame(k, data, true)
+	buf := frames.Get().(*[4096]byte)
+	defer putFrame(buf)
+	return l.writeFrame(buf, k, data)
+}
+
+func (l *link) writeFrame(buf *[4096]byte, k byte, data []byte) error {
+	frame, e := obfuscation.FrameInto(buf[:], k, data, true)
 	if e != nil {
 		return e
 	}
@@ -48,11 +63,13 @@ func (l *link) write(k byte, data []byte) error {
 	return l.ws.Write(ctx, websocket.MessageBinary, frame)
 }
 func (l *link) send(k byte, p proto.Message) error {
-	data, e := proto.Marshal(p)
+	buf := frames.Get().(*[4096]byte)
+	defer putFrame(buf)
+	data, e := (proto.MarshalOptions{}).MarshalAppend(buf[6:6], p)
 	if e != nil {
 		return e
 	}
-	return l.write(k, data)
+	return l.writeFrame(buf, k, data)
 }
 func (l *link) control(op pb.RelayControl_Operation, id []byte, offset uint32) error {
 	return l.send(6, &pb.RelayControl{Op: op, Id: id, Offset: offset})

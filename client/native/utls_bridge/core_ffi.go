@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
-
 	"unsafe"
 
 	"github.com/teri-farti/noct-Messenger/client/native/utls_bridge/core"
@@ -102,7 +101,12 @@ func NoctInvoke(input *C.char, n C.int) *C.char {
 		return nil
 	}
 	defer clear(out)
-	return (*C.char)(C.CBytes(append(out, 0)))
+	// Copy once into the caller-owned result, including room for the C terminator.
+	mem := C.malloc(C.size_t(len(out) + 1))
+	dst := unsafe.Slice((*byte)(mem), len(out)+1)
+	copy(dst, out)
+	dst[len(out)] = 0
+	return (*C.char)(mem)
 }
 
 //export NoctFree

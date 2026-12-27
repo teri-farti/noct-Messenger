@@ -47,6 +47,7 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
   final draft = TextEditingController(), scroll = ScrollController();
   final input = FocusNode();
   final entries = <TimelineEntry>[];
+  final expiryClock = TimelineClock();
   final cache = <String, Uint8List>{};
   final mic = GlobalKey<VoiceInputState>();
   late final player = VoicePlayerEngine(_nextVoice, () {
@@ -65,7 +66,7 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
     final row = entries[index - 1];
     if (!row.payload.media.hasVoice() ||
         fading.contains(row.seq) ||
-        row.expires <= DateTime.now().millisecondsSinceEpoch)
+        row.expires <= expiryClock.now)
       return null;
     return _voice(row);
   }
@@ -130,6 +131,12 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
           }
           entries.insertAll(0, list);
         }
+        final now = expiryClock.now;
+        entries.removeWhere((row) {
+          if (row.expires > now) return false;
+          _evict(row);
+          return true;
+        });
       });
       _schedule();
     } catch (_) {
@@ -148,7 +155,7 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
     if (entries.isEmpty) return;
     final end = entries.map((e) => e.expires).reduce((a, b) => a < b ? a : b);
     expiry = Timer(
-      Duration(milliseconds: end - DateTime.now().millisecondsSinceEpoch - 220),
+      Duration(milliseconds: end - expiryClock.now - 220),
       () async {
         if (!mounted) return;
         setState(
@@ -175,7 +182,7 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
     if (player.current == row.seq) player.stop();
     if (row.payload.hasMedia()) {
       final data = cache.remove(base64Encode(row.payload.media.mediaId));
-      if (data != null && row.payload.media.hasVoice()) secureZero(data);
+      if (data != null) secureZero(data);
     }
   }
 
@@ -265,7 +272,11 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> send([VoiceClip? clip]) async {
-    if (busy) return;
+    if (busy) {
+      if (clip != null) secureZero(clip.bytes);
+      return;
+    }
+    var retained = false;
     final clean = photo, text = draft.text.trim();
     if (text.isEmpty && clean == null && clip == null) return;
     setState(() => busy = true);
@@ -289,6 +300,7 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
         await engine.media(peer!, upload.descriptor, ttl: duration);
         if (!mounted) return;
         _remember(upload.descriptor, clip?.bytes ?? clean!.bytes);
+        retained = true;
         _clearPhoto();
       } else {
         await engine.text(
@@ -312,6 +324,7 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
           'Не удалось отправить. Для первого сообщения и медиа нужен сервер.',
         );
     } finally {
+      if (clip != null && !retained) secureZero(clip.bytes);
       if (mounted) setState(() => busy = false);
     }
   }
@@ -467,7 +480,7 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (p.hasText())
-                    Text(p.text, style: theme.textTheme.bodyLarge)
+                    MessageText(p.text)
                   else if (p.media.hasVoice())
                     VoiceMessageWidget(_voice(e), player)
                   else ...[

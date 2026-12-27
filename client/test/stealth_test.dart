@@ -121,14 +121,16 @@ void main() {
         await vault.saveShell({'calculator': true, 'delay': 0});
       });
       Future<void> waitFor(Finder finder) async {
-        for (int i = 0; i < 180; i++) {
+        // Native I/O runs on real worker threads, independently of pump time.
+        final elapsed = Stopwatch()..start();
+        while (elapsed.elapsed < const Duration(seconds: 30)) {
           await tester.runAsync(
             () async => Future<void>.delayed(const Duration(milliseconds: 25)),
           );
           await tester.pump(const Duration(milliseconds: 45));
           if (finder.evaluate().isNotEmpty) return;
         }
-        fail('Expected $finder');
+        fail('Expected $finder after ${elapsed.elapsed}');
       }
 
       Future<void> type(String text) async {

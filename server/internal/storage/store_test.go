@@ -11,6 +11,7 @@ import (
 	"github.com/teri-farti/noct-Messenger/server/internal/auth"
 	"github.com/teri-farti/noct-Messenger/server/internal/media"
 	pb "github.com/teri-farti/noct-Messenger/server/pkg/proto"
+	bolt "go.etcd.io/bbolt"
 )
 
 func open(t *testing.T) *Store {
@@ -161,5 +162,77 @@ func TestConcurrentQueueBatch(t *testing.T) {
 	rows, _, err = s.Pending(owner, nil, now)
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("remaining %d: %v", len(rows), err)
+	}
+}
+
+func TestQueueWaitsForWriter(t *testing.T) {
+	s := open(t)
+	now := time.Now()
+	owner := make([]byte, 32)
+	put := func(id, body byte) error {
+		p := &pb.SealedEnvelope{RecipientToken: owner, DeliveryId: make([]byte, 16),
+			SealedBody: make([]byte, 400), ExpiresUnixMs: uint64(now.Add(time.Hour).UnixMilli()),
+		}
+		p.DeliveryId[0], p.SealedBody[0] = id, body
+		return s.Put(p, now)
+	}
+	if err := put(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := s.DB.Begin(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Rollback()
+	first, conflict := make(chan error, 1), make(chan error, 1)
+	go func() { first <- put(1, 0) }()
+	waitFor := func(n int) {
+		t.Helper()
+		until := time.Now().Add(5 * time.Second)
+		for time.Now().Before(until) {
+			s.queueMu.Lock()
+			ready := s.waiting != nil && len(s.waiting.writes) == n
+			s.queueMu.Unlock()
+			if ready {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+		t.Fatalf("expected %d operations waiting on the same writer", n)
+	}
+	waitFor(1)
+	time.Sleep(40 * time.Millisecond)
+	go func() { conflict <- put(0, 1) }()
+	waitFor(2)
+	select {
+	case <-first:
+		t.Fatal("returned before commit")
+	default:
+	}
+	if err := writer.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-conflict; err != ErrInvalid {
+		t.Fatalf("conflicting payload: %v", err)
+	}
+	rows, _, err := s.Pending(owner, nil, now)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("queued %d: %v", len(rows), err)
+	}
+}
+
+func TestQueueWriteFailure(t *testing.T) {
+	s := open(t)
+	if err := s.DB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Ack(make([]byte, 32), make([]byte, 16)); err != bolt.ErrDatabaseNotOpen {
+		t.Fatalf("closed database: %v", err)
+	}
+	if s.waiting != nil {
+		t.Fatal("failed transaction retained a pending batch")
 	}
 }

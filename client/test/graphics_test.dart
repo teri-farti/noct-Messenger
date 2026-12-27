@@ -9,6 +9,39 @@ import 'package:noct/core/widgets/safety_grid_widget.dart';
 import 'package:noct/core/widgets/web_threat_model_banner.dart';
 
 void main() {
+  testWidgets('message bubbles wrap long words, emoji and RTL text', (
+    tester,
+  ) async {
+    for (final text in [
+      'x' * 1000,
+      '👩🏾‍🔬👨‍👩‍👧‍👦' * 20,
+      'مرحبا بالعالم',
+      'שלום עולם',
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: SizedBox(
+                width: 180,
+                child: MessageBubble(sent: true, child: MessageText(text)),
+              ),
+            ),
+          ),
+        ),
+      );
+      final message = tester.widget<Text>(find.text(text));
+      expect(
+        message.textDirection,
+        text.startsWith('م') || text.startsWith('ש')
+            ? TextDirection.rtl
+            : TextDirection.ltr,
+      );
+      expect(tester.getSize(find.text(text)).width, lessThanOrEqualTo(152));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('themes, bounded touch surface and native privacy banner', (
     tester,
   ) async {

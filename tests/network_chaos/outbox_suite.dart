@@ -16,6 +16,15 @@ class _Queue extends SecureDb {
   );
   @override
   Future<List<SealedEnvelope>> pending() async => [...rows];
+  int commits = 0;
+  @override
+  Future<void> acknowledgeMany(List<List<int>> ids) async {
+    commits++;
+    for (final id in ids) {
+      await acknowledge(id);
+    }
+  }
+
   @override
   Future<void> acknowledge(List<int> id) async {
     if (rows.first.deliveryId.first != id.first)
@@ -60,5 +69,6 @@ void main() {
       previous = stamp;
     }
     expect(db.rows, isEmpty);
+    expect(db.commits, 5);
   });
 }

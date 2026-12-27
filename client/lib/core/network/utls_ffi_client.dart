@@ -34,7 +34,9 @@ class UtlsFfiClient implements RecordChannel {
   Stream<Uint8List> _read() async* {
     while (!_closed) {
       try {
-        yield await nativeBytes('read', {'handle': _id});
+        final frame = await nativeBytes('read', {'handle': _id});
+        if (_closed) return;
+        yield frame;
       } on NativeFailure catch (e) {
         if (_closed) return;
         if (e.code == 'network') throw const NetworkUnavailable();

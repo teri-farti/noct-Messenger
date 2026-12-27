@@ -20,6 +20,7 @@ import (
 
 	"github.com/coder/websocket"
 	pb "github.com/teri-farti/noct-Messenger/server/pkg/proto"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestVerifiedWebSocket(t *testing.T) {
@@ -90,6 +91,45 @@ func TestECH(t *testing.T) {
 		raw.Close()
 		if e != nil {
 			t.Errorf("%s ECH: %v", name, e)
+		}
+	}
+}
+
+func TestReconnectHandleOwnership(t *testing.T) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ws, err := websocket.Accept(w, r, nil)
+		if err == nil {
+			ws.CloseNow()
+		}
+	}))
+	srv.TLS = &tls.Config{MinVersion: tls.VersionTLS13}
+	srv.StartTLS()
+	defer srv.Close()
+	defer closeSockets()
+	pin := sha256.Sum256(srv.Certificate().RawSubjectPublicKeyInfo)
+	for j := range 64 {
+		cfg := &pb.BridgeConfig{Host: "127.0.0.1", Port: uint32(srv.Listener.Addr().(*net.TCPAddr).Port), UtlsProfile: []string{"chrome", "firefox"}[j%2], AccessKey: make([]byte, 32), PinnedSpkiSha256: pin[:]}
+		raw, err := proto.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := socket(&request{Op: "connect", Data: raw})
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := result.(int64)
+		if j%2 == 0 {
+			if _, err = socket(&request{Op: "read", Handle: id}); err == nil {
+				t.Fatal("expected disconnect")
+			}
+		} else {
+			closeSockets()
+		}
+		if _, ok := sockets.Load(id); ok {
+			t.Fatal("retained disconnected handle")
+		}
+		if _, err = socket(&request{Op: "close", Handle: id}); err != nil {
+			t.Fatal(err)
 		}
 	}
 }
