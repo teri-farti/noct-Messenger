@@ -48,6 +48,16 @@ import UIKit
     audio?.setMethodCallHandler { [weak self] call, result in
       do {
         switch call.method {
+        case "uiAllowed":
+          // Ambient lets iOS enforce Ring/Silent. Never change a voice session
+          // to play a notification, even briefly.
+          guard self?.inVoice == false else { result(false); return }
+          let session = AVAudioSession.sharedInstance()
+          if call.arguments as? Bool == true && session.category != .ambient {
+            try session.setCategory(.ambient, mode: .default)
+            try session.setActive(true)
+          }
+          result(session.outputVolume > 0)
         case "voice":
           try self?.voice(call.arguments as? Bool == true)
           result(nil)

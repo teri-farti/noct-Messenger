@@ -127,8 +127,11 @@ class MessageEngine {
   }
 
   Future<void> accept(ConfirmedPeer peer, SealedEnvelope env) async {
+    final mount = currentMount;
     final p = await const SealedSender().receive(peer, env);
-    if (p != null) _events.add((peer, p));
+    if (p != null && mount != 0 && currentMount == mount && !_events.isClosed) {
+      _events.add((peer, p));
+    }
   }
 
   Future<void> Function(SealedEnvelope item)? broadcast;

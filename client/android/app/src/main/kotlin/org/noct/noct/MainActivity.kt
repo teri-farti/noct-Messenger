@@ -2,6 +2,8 @@ package org.noct.noct
 
 import android.content.ComponentName
 import android.content.pm.PackageManager
+import android.app.NotificationManager
+import android.media.AudioManager
 import android.os.Bundle
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -9,6 +11,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private val cues = UiTracks()
     private val voice by lazy { VoiceRoute(this) }
     private var pendingBluetooth: MethodChannel.Result? = null
 
@@ -21,10 +24,19 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        cues.release()
         voice.stop()
         pendingBluetooth?.success(null)
         pendingBluetooth = null
         super.onDestroy()
+    }
+
+    private fun uiAllowed(): Boolean {
+        val audio = getSystemService(AudioManager::class.java)
+        val filter = getSystemService(NotificationManager::class.java).currentInterruptionFilter
+        return audio.ringerMode == AudioManager.RINGER_MODE_NORMAL &&
+            filter == NotificationManager.INTERRUPTION_FILTER_ALL &&
+            !audio.isStreamMute(AudioManager.STREAM_NOTIFICATION)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,6 +50,20 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {
+                        "uiAllowed" -> result.success(uiAllowed())
+                        "uiLoad" -> {
+                            cues.load(requireNotNull(call.argument<String>("name")),
+                                requireNotNull(call.argument<ByteArray>("pcm")))
+                            result.success(null)
+                        }
+                        "uiPlay" -> {
+                            if (uiAllowed()) cues.play(call.arguments as String)
+                            result.success(null)
+                        }
+                        "uiStop" -> {
+                            cues.stop(call.arguments as String)
+                            result.success(null)
+                        }
                         "voice" -> {
                             if (call.arguments == true) voice.start() else voice.stop()
                             result.success(null)

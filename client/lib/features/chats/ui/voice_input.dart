@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/audio/ui_sound_engine.dart';
 import '../../../core/audio/voice_codec.dart';
 import '../../../core/audio/voice_recorder_engine.dart';
 import '../../../core/widgets/surfaces.dart';
@@ -11,7 +12,8 @@ import '../../../providers.dart';
 class VoiceInput extends ConsumerStatefulWidget {
   final Future<void> Function(VoiceClip clip) send;
   final VoidCallback stopPlayback;
-  const VoiceInput(this.send, this.stopPlayback, {super.key});
+  final UiSoundEngine sounds;
+  const VoiceInput(this.send, this.stopPlayback, this.sounds, {super.key});
   @override
   ConsumerState<VoiceInput> createState() => VoiceInputState();
 }
@@ -33,6 +35,12 @@ class VoiceInputState extends ConsumerState<VoiceInput> {
       seconds = 0;
     });
     try {
+      // Keep the start cue out of the microphone stream.
+      if (await widget.sounds.play(UiCue.record)) {
+        await Future<void>.delayed(const Duration(milliseconds: 95));
+      }
+      if (!mounted || current != run) return;
+      widget.sounds.recording(true);
       await recorder.start(() {
         if (mounted && run == current) _finish(false);
       });
@@ -66,14 +74,23 @@ class VoiceInputState extends ConsumerState<VoiceInput> {
         masked: masked,
         warp: warp,
       );
-      if (mounted && current == run && clip != null) await widget.send(clip);
+      if (!mounted || current != run) return;
+      widget.sounds.recording(false);
+      if (clip == null) {
+        widget.sounds.emit(UiCue.cancel);
+      } else {
+        await widget.send(clip);
+      }
     } on NoSpeech {
       if (mounted)
         notice(context, 'Речь не обнаружена. Удерживайте микрофон для записи');
     } catch (_) {
       if (mounted && send) notice(context, 'Не удалось обработать запись');
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        widget.sounds.recording(false);
+        setState(() => busy = false);
+      }
     }
   }
 
@@ -131,6 +148,7 @@ class VoiceInputState extends ConsumerState<VoiceInput> {
   void dispose() {
     run++;
     timer?.cancel();
+    if (recording || busy) widget.sounds.recording(false);
     if (recording)
       recorder.finish(send: false, masked: false, warp: warp).ignore();
     super.dispose();
@@ -197,15 +215,18 @@ class VoiceInputState extends ConsumerState<VoiceInput> {
             onPressed: () => _finish(false),
             icon: const Icon(Icons.delete_outline),
             tooltip: 'Отменить',
+            enableFeedback: false,
           ),
           IconButton(
             onPressed: () => _finish(true),
             icon: const Icon(Icons.send),
             tooltip: 'Отправить запись',
+            enableFeedback: false,
           ),
         ] else
           Tooltip(
             message: 'Удерживайте • ↑ закрепить • ← отменить',
+            enableFeedback: false,
             child: GestureDetector(
               onLongPressStart: (_) => _start(),
               onLongPressMoveUpdate: (d) {

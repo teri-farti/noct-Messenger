@@ -149,6 +149,22 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
         child: const Text('Применить правила'),
       ),
     ],
+    SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Тихий режим Noct'),
+      subtitle: const Text('Отключить звуки интерфейса, рингтон и вибрацию'),
+      value: p.shell['quiet'] == true,
+      onChanged: busy
+          ? null
+          : (enabled) => _run(() async {
+              if (enabled) p.sounds.quiet(true);
+              try {
+                await p.appearance('quiet', enabled);
+              } finally {
+                p.sounds.quiet(p.shell['quiet'] == true);
+              }
+            }),
+    ),
     const Section('Внешний вид и стелс'),
     Choice(
       'Тема',

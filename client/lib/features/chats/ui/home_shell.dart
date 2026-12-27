@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 
 import 'dart:async';
 import 'dart:convert';
@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/audio/ui_sound_engine.dart';
 import '../../../core/crypto/sealed_sender.dart';
 import '../../../core/crypto/pqxdh.dart';
 import '../../../core/theme/noct_theme.dart';
@@ -40,11 +41,15 @@ class _HomeState extends ConsumerState<HomeShell> with WidgetsBindingObserver {
   StreamSubscription? events, local;
   StreamController<CallSignal>? signals;
   String? calling;
+  List<int>? _incoming;
+  BuildContext? _prompt;
+  bool _withdrawn = false;
   int buffered = 0;
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    p.sounds.warmUp();
     if (p.decoy) selected = '';
     HardwareKeyboard.instance.addHandler(_keys);
     events = ref
@@ -55,10 +60,29 @@ class _HomeState extends ConsumerState<HomeShell> with WidgetsBindingObserver {
             if (!mounted) return;
             final (peer, payload) = event;
             final id = base64Encode(peer.pair);
+            if (calling == null && (payload.hasText() || payload.hasMedia())) {
+              final active =
+                  selected == id &&
+                  chat.currentState != null &&
+                  ModalRoute.of(context)?.isCurrent == true;
+              p.sounds.emit(active ? UiCue.active : UiCue.background);
+            }
             if (payload.hasCall()) {
               final s = payload.call;
               if (calling == null && s.kind == Kind.OFFER) {
                 _call(peer, s);
+              } else if (calling == id &&
+                  s.kind == Kind.END &&
+                  _incoming != null &&
+                  listEquals(s.callId, _incoming)) {
+                _withdrawn = true;
+                p.sounds.stopRing();
+                final dialog = _prompt;
+                if (dialog != null &&
+                    dialog.mounted &&
+                    ModalRoute.of(dialog)?.isCurrent == true) {
+                  Navigator.pop(dialog, false);
+                }
               } else if (calling == id && buffered++ < 256) {
                 signals?.add(s);
               }
@@ -80,6 +104,7 @@ class _HomeState extends ConsumerState<HomeShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    p.sounds.cover(state != AppLifecycleState.resumed);
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused) {
       chat.currentState?.stopAudio().ignore();
@@ -150,36 +175,52 @@ class _HomeState extends ConsumerState<HomeShell> with WidgetsBindingObserver {
         name = p.contacts[base64Encode(peer.pair)]!;
     final stream = signals = StreamController<CallSignal>();
     buffered = 0;
+    _withdrawn = false;
+    _incoming = offer?.callId;
     try {
       final turn = p.turn, relay = p.relay || offer?.forceTurn443 == true;
       if (relay && turn == null) throw ArgumentError();
       await chat.currentState?.stopAudio();
-      if (!mounted) return;
+      if (!mounted || _withdrawn) return;
       if (offer != null) {
         stream.add(offer);
+        p.sounds.emit(UiCue.ring);
         final accept = await showDialog<bool>(
           context: context,
           useRootNavigator: false,
-          builder: (ctx) => AlertDialog(
-            title: Text(name),
-            content: Text(
-              relay
-                  ? 'Входящий звонок • TURN/443'
-                  : 'Входящий звонок • возможна передача IP',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Отклонить'),
+          builder: (ctx) {
+            _prompt = ctx;
+            if (_withdrawn) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (ctx.mounted && ModalRoute.of(ctx)?.isCurrent == true) {
+                  Navigator.pop(ctx, false);
+                }
+              });
+            }
+            return AlertDialog(
+              title: Text(name),
+              content: Text(
+                relay
+                    ? 'Входящий звонок • TURN/443'
+                    : 'Входящий звонок • возможна передача IP',
               ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Принять'),
-              ),
-            ],
-          ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Отклонить'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Принять'),
+                ),
+              ],
+            );
+          },
         );
-        if (!mounted) return;
+        _prompt = null;
+        _incoming = null;
+        p.sounds.stopRing();
+        if (!mounted || _withdrawn) return;
         if (accept != true) {
           await ref
               .read(messagesProvider)
@@ -206,6 +247,9 @@ class _HomeState extends ConsumerState<HomeShell> with WidgetsBindingObserver {
     } catch (_) {
       if (mounted) notice(context, 'Проверьте настройки TURN и подключение');
     } finally {
+      _incoming = null;
+      _prompt = null;
+      p.sounds.stopRing();
       calling = null;
       signals = null;
       stream.close().ignore();
@@ -248,6 +292,7 @@ class _HomeState extends ConsumerState<HomeShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    p.sounds.close();
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_keys);
     events?.cancel();

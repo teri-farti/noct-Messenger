@@ -16,6 +16,9 @@ class AudioMixer {
       await SoLoud.instance.init(
         sampleRate: 48000,
         bufferSize: 256,
+        // SoLoud only applies communication attributes on Android's regular
+        // mixer. Short Android UI cues have a separate low-latency AudioTrack.
+        lowLatency: kIsWeb || defaultTargetPlatform != TargetPlatform.android,
         androidAAudioAttributes: AndroidAAudioAttributes.voiceCommunication,
       );
     } catch (_) {

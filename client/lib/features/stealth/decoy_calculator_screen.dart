@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/audio/ui_sound_engine.dart';
 import 'calculation.dart';
 
 class DecoyCalculatorScreen extends StatefulWidget {
   final Future<bool> Function(String) submit;
-  const DecoyCalculatorScreen(this.submit, {super.key});
+  final bool quiet;
+  const DecoyCalculatorScreen(this.submit, {this.quiet = false, super.key});
   @override
   State<DecoyCalculatorScreen> createState() => _CalculatorState();
 }
@@ -15,6 +17,7 @@ class DecoyCalculatorScreen extends StatefulWidget {
 class _CalculatorState extends State<DecoyCalculatorScreen>
     with WidgetsBindingObserver {
   String display = '', history = '', last = '';
+  late final sounds = UiSoundEngine(SoundScope.calculator, quiet: widget.quiet);
   bool finished = false, invalid = false;
   static const rows = [
     ['AC', '(', ')', '÷'],
@@ -32,6 +35,7 @@ class _CalculatorState extends State<DecoyCalculatorScreen>
 
   @override
   void dispose() {
+    sounds.close();
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(key);
     super.dispose();
@@ -39,6 +43,7 @@ class _CalculatorState extends State<DecoyCalculatorScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    sounds.cover(state != AppLifecycleState.resumed);
     if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused)
       setState(() {
         display = '';
@@ -66,6 +71,7 @@ class _CalculatorState extends State<DecoyCalculatorScreen>
   }
 
   void press(String v) {
+    sounds.emit(UiCue.calculator);
     setState(() {
       if (v == 'AC') {
         display = '';
@@ -188,6 +194,7 @@ class _CalculatorState extends State<DecoyCalculatorScreen>
                                     ),
                                     IconButton(
                                       tooltip: 'Удалить цифру',
+                                      enableFeedback: false,
                                       onPressed: () => press('⌫'),
                                       icon: const Icon(
                                         Icons.backspace_outlined,
@@ -229,6 +236,7 @@ class _CalculatorState extends State<DecoyCalculatorScreen>
                                               shape: const StadiumBorder(),
                                               clipBehavior: Clip.antiAlias,
                                               child: InkWell(
+                                                enableFeedback: false,
                                                 onTap: () => press(v),
                                                 child: Center(
                                                   child: FittedBox(

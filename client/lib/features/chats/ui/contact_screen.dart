@@ -9,6 +9,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../bridges/qr_card_widget.dart';
 
+import '../../../core/audio/ui_sound_engine.dart';
 import '../../../core/theme/noct_theme.dart';
 import '../../../core/widgets/safety_grid_widget.dart';
 import '../../../core/widgets/surfaces.dart';
@@ -64,7 +65,10 @@ class _ContactState extends ConsumerState<ContactScreen> {
       await p.save({
         'contacts': {...p.contacts, key: alias},
       });
-      if (mounted) Navigator.pop(context, key);
+      if (mounted) {
+        p.sounds.emit(UiCue.verified);
+        Navigator.pop(context, key);
+      }
     } catch (_) {
       if (mounted) notice(context, 'Не удалось сохранить контакт');
     } finally {

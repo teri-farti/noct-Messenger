@@ -76,6 +76,14 @@ VoiceCodec writes Ogg Opus at 20 kb/s CBR on native and a 20 kb/s ceiling on Web
 
 VoicePlayerEngine advances through adjacent timeline entries, with speech time stretching and mobile proximity routing. CallAudioConfig sets the WebRTC communication session before opening the microphone and tunes audio Opus only. RTCP remote loss controls 24/16/12 kb/s sender caps when supported. Keep relay-only filtering after SDP tuning. Run flutter test test/voice_dsp_test.dart test/call_audio_test.dart test/profile_data_test.dart. Verify live TURN/443, Bluetooth permissions, route changes, screen blanking and focus recovery on hardware.
 
+## UI sounds and haptics
+
+Rebuild the eight original cues with `python scripts/generate_noct_sounds.py` (numpy, scipy, imageio-ffmpeg). The script pipes synthetic PCM through libopus, decodes each result, checks peaks, duration, seam and strict decimal byte budgets. Keep the 16 kHz mono, 20 ms frames and 312-sample pre-skip compatible with the in-memory decoder. Run `flutter test test/ui_sound_test.dart` for asset and feedback checks.
+
+Each profile owns a UiSoundEngine. Only the unlocked primary profile preloads cues. Android uses separate static notification AudioTracks, other platforms use SoLoud memory sources. Ringer mode and interruption filter gate Android feedback. iOS uses the ambient category for Ring/Silent and system haptic policy. Desktop and web rely on output mute. Measure actual warm latency on devices, including wired and Bluetooth outputs. On Windows or Linux with an output device, run `flutter test tool/mixer_probe_test.dart` for muted warm dispatch, seeking and chained playback. This measures software dispatch only. The generator and host tests do not establish acoustic latency.
+
+Use authenticated text/media events only. Background means another chat or page while unlocked. Hiding or locking cancels sounds, ringtone and delayed haptics. Closing the engine is permanent. A decoy emits nothing and the calculator has a separate local selection click only. The shared quiet toggle persists with shell settings. Never use global notification callbacks outside the session gate.
+
 ## Lock, graphics and platform entry points
 
 NativeEntry calls VaultContainer.startup before showing a lock screen. Both lock screens call the same unlock method and persistent PanicController. The calculator only submits a bare 6–32 digit string followed by equals. Such an entry counts toward Auto-Panic even when entered as a number. Arithmetic expressions do not. New PINs are numeric. Change legacy text codes before enabling calculator mode. Ctrl/Cmd+L selects the calculator for the current lock. A persisted shell preference controls subsequent launches.

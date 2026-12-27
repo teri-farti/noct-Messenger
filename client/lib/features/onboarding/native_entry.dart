@@ -112,6 +112,7 @@ class _NativeEntryState extends ConsumerState<NativeEntry>
 
   Future<void> _lock({bool calculator = false}) async {
     if (busy || profile == null) return;
+    profile?.sounds.close();
     final messages = ref.read(messagesProvider), mesh = ref.read(meshProvider);
     ref.read(decoyProvider).stop();
     ref.read(routesProvider).backups.clear();
@@ -179,6 +180,7 @@ class _NativeEntryState extends ConsumerState<NativeEntry>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     deadline?.cancel();
+    profile?.sounds.close();
     if (profile != null) unawaited(vault!.lock());
     super.dispose();
   }
@@ -216,7 +218,8 @@ class _NativeEntryState extends ConsumerState<NativeEntry>
               MaterialPageRoute(builder: (_) => HomeShell(p, _lock)),
         ),
       );
-    if (calculator) return DecoyCalculatorScreen(_unlock);
+    if (calculator)
+      return DecoyCalculatorScreen(_unlock, quiet: shell['quiet'] == true);
     return PinLockScreen(
       _unlock,
       shuffle: shell['shuffle'] == true,

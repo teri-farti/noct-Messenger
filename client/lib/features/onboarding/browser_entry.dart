@@ -25,6 +25,7 @@ class _BrowserState extends ConsumerState<BrowserEntry> {
   final name = TextEditingController();
   @override
   void dispose() {
+    profile?.sounds.close();
     name.dispose();
     super.dispose();
   }
@@ -60,6 +61,7 @@ class _BrowserState extends ConsumerState<BrowserEntry> {
   }
 
   Future<void> lock({bool calculator = false}) async {
+    profile?.sounds.close();
     final engine = ref.read(messagesProvider);
     setState(() {
       profile = null;

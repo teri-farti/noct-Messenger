@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/audio/ui_sound_engine.dart';
 import '../../../core/audio/voice_codec.dart';
 import '../../../core/audio/voice_player_engine.dart';
 import '../../../core/crypto/mlkem_ffi.dart' show secureZero;
@@ -297,6 +298,7 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
         );
       }
       if (!mounted) return;
+      widget.profile.sounds.emit(clip == null ? UiCue.send : UiCue.sentVoice);
       if (clean == null && clip == null) {
         draft.clear();
         reply = null;
@@ -416,6 +418,7 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
         child: Icon(Icons.reply),
       ),
       confirmDismiss: (_) async {
+        widget.profile.sounds.emit(UiCue.reply);
         _reply(e);
         return false;
       },
@@ -622,9 +625,15 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
                         peer != null &&
                             value.text.trim().isEmpty &&
                             photo == null
-                        ? VoiceInput(send, player.stop, key: mic)
+                        ? VoiceInput(
+                            send,
+                            player.stop,
+                            widget.profile.sounds,
+                            key: mic,
+                          )
                         : IconButton(
                             tooltip: 'Отправить',
+                            enableFeedback: false,
                             onPressed: busy ? null : send,
                             icon: Icon(
                               peer == null ? Icons.add : Icons.send_rounded,
