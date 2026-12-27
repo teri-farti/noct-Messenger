@@ -18,6 +18,8 @@ jobs:
           mkdir -p build
           go -C server build -o ../build/noct ./cmd/server
           sh scripts/build-utls.sh
+      - name: Install system Opus runtime
+        run: sudo apt-get update && sudo apt-get install -y libopus0
       - name: Flutter checks
         working-directory: client
         env:

@@ -15,11 +15,12 @@ Package: noct-messenger
 Version: ${GITHUB_REF_NAME#v}
 Architecture: $arch
 Maintainer: Noct <noreply@github.com>
-Depends: libgtk-3-0, libsecret-1-0, libstdc++6, libsqlite3-0, libasound2t64, libpulse0, libayatana-appindicator3-1
+Depends: libopus0, libgtk-3-0, libsecret-1-0, libstdc++6, libsqlite3-0, libasound2t64, libpulse0, libayatana-appindicator3-1
 Description: Noct messenger
 EOF
 dpkg-deb --root-owner-group --build "$pkg" "dist/Noct-$arch.deb"
 cp -a "$pkg/opt/noct" "$appdir/usr"
+cp -L "$(dpkg-query -L libopus0 | grep '/libopus.so.0$')" "$appdir/usr/lib/libopus.so.0"
 cp deploy/installers/noct.desktop "$appdir/"
 cp client/assets/icons/app-512.png "$appdir/noct.png"
 printf '%s\n' '#!/bin/sh' 'exec "$APPDIR/usr/noct" "$@"' > "$appdir/AppRun"
