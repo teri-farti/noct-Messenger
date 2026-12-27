@@ -14,6 +14,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // A previous emulator build can leave x86 binaries in jniLibs.
+    if (gradle.startParameter.taskNames.any { it.contains("bundleRelease", ignoreCase = true) }) {
+        defaultConfig.ndk.abiFilters.apply {
+            clear()
+            addAll(listOf("armeabi-v7a", "arm64-v8a"))
+        }
+        packaging.jniLibs.excludes.add("**/x86_64/*.so")
+    }
+
     val signingFile = System.getenv("ANDROID_KEYSTORE_PATH")
     if (!signingFile.isNullOrBlank()) {
         signingConfigs.create("distribution") {

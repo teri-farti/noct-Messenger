@@ -3,8 +3,8 @@
 ## Локальная сборка
 
 В корне репозитория подготовьте Flutter 3.50.4, Python 3, Go 1.27, protoc, C/C++ toolchain
-и инструменты Flutter для своей ОС. Windows требует Visual Studio с C++ и MinGW-w64 в PATH.
-Для Android нужны JDK 17, SDK и NDK 28.2.13676358. Укажите ANDROID_HOME или ANDROID_NDK_HOME.
+и инструменты Flutter для своей ОС. Windows требует Visual Studio с Desktop development with C++, C++ CMake tools for Windows и MinGW-w64 в PATH.
+Для macOS нужны Xcode и CMake. Для Android нужны JDK 17, SDK и NDK 28.2.13676358. Укажите ANDROID_HOME или ANDROID_NDK_HOME.
 
 ```sh
 go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.10

@@ -1,9 +1,11 @@
 """Shared release/local build steps. Requires Flutter, Go, protoc and plugins."""
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+from urllib.parse import urlparse, unquote
 
 root = Path(__file__).resolve().parents[1]
 client = root / 'client'
@@ -74,9 +76,24 @@ elif target == 'macos':
         ffi(arch + '.dylib', GOARCH=arch, CC='clang', CGO_CFLAGS=opts, CGO_LDFLAGS=opts)
     lib = build / 'libnoct_utls.dylib'
     run('lipo', '-create', build / 'arm64.dylib', build / 'amd64.dylib', '-output', lib)
+    # Reuse the pinned Opus C sources from pub, independent of host Homebrew.
+    packages = json.loads((client / '.dart_tool/package_config.json').read_text())
+    uri = next(p['rootUri'] for p in packages['packages'] if p['name'] == 'opus_flutter_android')
+    source = Path(unquote(urlparse(uri).path)) / 'android/libopus'
+    slices = []
+    for cpu in ('arm64', 'x86_64'):
+        out = build / ('opus-' + cpu)
+        run('cmake', '-S', source, '-B', out, '-DCMAKE_POLICY_VERSION_MINIMUM=3.5',
+            '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_SHARED_LIBS=ON', '-DBUILD_TESTING=OFF',
+            '-DCMAKE_SYSTEM_NAME=Darwin', '-DCMAKE_SYSTEM_PROCESSOR=' + cpu,
+            '-DCMAKE_OSX_ARCHITECTURES=' + cpu, '-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0')
+        run('cmake', '--build', out, '--target', 'opus', '--parallel', '3')
+        slices.append(out / 'libopus.dylib')
     app('macos')
     bundle = client / 'build/macos/Build/Products/Release/noct.app'
     shutil.copy(lib, bundle / 'Contents/Frameworks')
+    run('lipo', '-create', *slices, '-output', bundle / 'Contents/Frameworks/libopus.dylib')
+    shutil.copy(source / 'COPYING', bundle / 'Contents/Resources/Opus-LICENSE')
     shutil.copy(client / 'assets/icons/calculator-512.png', bundle / 'Contents/Resources')
     run('codesign', '--force', '--deep', '--sign', '-', bundle)
 elif target in ('linux', 'windows'):

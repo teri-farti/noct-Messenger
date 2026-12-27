@@ -51,6 +51,11 @@ jobs:
           cp client/build/app/outputs/bundle/release/*.aab dist/
           test "$(ls dist/*.apk | wc -l)" -eq 2
           for apk in dist/*.apk; do unzip -Z1 "$apk" | grep 'libnoct_utls.so'; done
+          unzip -Z1 dist/*.aab > "$RUNNER_TEMP/bundle-files"
+          for abi in arm64-v8a armeabi-v7a; do
+            grep -Fx "base/lib/$abi/libnoct_utls.so" "$RUNNER_TEMP/bundle-files"
+          done
+          if grep -q '^base/lib/x86' "$RUNNER_TEMP/bundle-files"; then exit 1; fi
       - if: matrix.target == 'android'
         uses: actions/upload-artifact@v4
         with:

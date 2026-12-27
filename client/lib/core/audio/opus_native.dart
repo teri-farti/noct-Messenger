@@ -17,7 +17,11 @@ void _loadLibrary(dynamic library) {
 Future<void> initCodec() async {
   if (Platform.isLinux || Platform.isMacOS) {
     _loadLibrary(
-      DynamicLibrary.open(Platform.isMacOS ? 'libopus.dylib' : 'libopus.so.0'),
+      DynamicLibrary.open(
+        Platform.isMacOS
+            ? '@executable_path/../Frameworks/libopus.dylib'
+            : 'libopus.so.0',
+      ),
     );
   } else if (Platform.isWindows) {
     _loadLibrary(

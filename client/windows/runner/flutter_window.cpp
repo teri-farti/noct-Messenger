@@ -58,7 +58,6 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
-  Tray(GetHandle(), NIM_DELETE);
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -81,6 +80,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_DESTROY:
+      Tray(hwnd, NIM_DELETE);
+      break;
     case kTray:
       if (lparam == WM_LBUTTONUP) {
         ShowWindow(hwnd, SW_RESTORE);
