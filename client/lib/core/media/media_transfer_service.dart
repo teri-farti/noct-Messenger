@@ -30,8 +30,8 @@ class Upload {
   int offset = 0;
   Upload._(this.descriptor, this._chunks);
   int get total => _chunks.length;
-  Future<void> resume(RelayClient client) async {
-    while (offset < total) {
+  Future<void> resume(RelayClient client, {bool Function()? paused}) async {
+    while (offset < total && !(paused?.call() ?? false)) {
       final next = await client.upload(_chunks[offset]);
       if (next <= offset || next > total)
         throw const FormatException('Invalid upload offset');
@@ -45,6 +45,8 @@ class Download {
   final _bytes = BytesBuilder(copy: false);
   int offset = 0;
   int? _total;
+  Uint8List? _assembled;
+  bool _completed = false;
   Download(MediaKeyDescriptor d)
     : _descriptor = MediaKeyDescriptor.fromBuffer(d.writeToBuffer()) {
     if (d.key.length != 32 ||
@@ -53,7 +55,8 @@ class Download {
       throw const FormatException('Media descriptor');
   }
   Future<Uint8List> resume(RelayClient client) async {
-    do {
+    if (_completed) throw StateError('Download already completed');
+    while (_total == null || offset < _total!) {
       final chunk = await client.download(_descriptor.mediaId, offset);
       if (chunk.index != offset ||
           chunk.total == 0 ||
@@ -67,10 +70,13 @@ class Download {
       _total = chunk.total;
       _bytes.add(await MediaTransferService.openChunk(_descriptor, chunk));
       offset++;
-    } while (offset < _total!);
-    final result = _bytes.takeBytes();
+    }
+    // A disconnect while sending COMPLETE must not discard the only copy.
+    final result = _assembled ??= _bytes.takeBytes();
     if (_descriptor.metadataStripped) MediaSanitizer.validate(result);
     await client.complete(_descriptor.mediaId);
+    _completed = true;
+    _assembled = null;
     return result;
   }
 }
@@ -83,12 +89,24 @@ class MediaTransferService {
   }
 
   Future<Upload> prepareClean(SanitizedImage clean) =>
-      _encrypt(clean.id, clean.bytes, null);
+      _encrypt(clean.id, clean.bytes, null, sanitized: true);
+
+  /// Binary data only. Photo callers must use preparePhoto to remove metadata.
+  Future<Upload> prepareFile(Uint8List id, Uint8List data) =>
+      _encrypt(id, data, null);
   Future<Upload> prepareVoice(Uint8List id, Uint8List data, VoiceMeta meta) =>
       _encrypt(id, data, meta);
-  Future<Upload> _encrypt(Uint8List id, Uint8List data, VoiceMeta? voice) {
+  Future<Upload> _encrypt(
+    Uint8List id,
+    Uint8List data,
+    VoiceMeta? voice, {
+    bool sanitized = false,
+  }) {
     if (id.length != 16 || data.isEmpty)
       throw ArgumentError('Empty attachment');
+    if (data.length > (voice == null ? 128 << 20 : 8 << 20)) {
+      throw const FormatException('Attachment too large');
+    }
     return runWorker(() async {
       final cipher = Xchacha20.poly1305Aead();
       final random = Random.secure();
@@ -99,7 +117,7 @@ class MediaTransferService {
         voice: voice,
         key: randomBytes(32),
         noncePrefix: randomBytes(16),
-        metadataStripped: voice == null,
+        metadataStripped: sanitized,
       );
       final total = (data.length + _size - 1) ~/ _size;
       if (total > 65536) throw const FormatException('Image too large');

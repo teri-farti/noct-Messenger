@@ -126,3 +126,40 @@ func TestQueueMedia(t *testing.T) {
 	check(q.Purge(later))
 	put(1)
 }
+
+func TestConcurrentQueueBatch(t *testing.T) {
+	s := open(t)
+	now := time.Now()
+	owner := make([]byte, 32)
+	var wg sync.WaitGroup
+	const count = 24
+	for i := range count {
+		wg.Go(func() {
+			id := make([]byte, 16)
+			id[0] = byte(i)
+			message := &pb.SealedEnvelope{RecipientToken: owner, DeliveryId: id, SealedBody: make([]byte, 400), ExpiresUnixMs: uint64(now.Add(time.Hour).UnixMilli())}
+			if err := s.Put(message, now); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	rows, _, err := s.Pending(owner, nil, now)
+	if err != nil || len(rows) != count {
+		t.Fatalf("queued %d: %v", len(rows), err)
+	}
+	for i := range count {
+		wg.Go(func() {
+			id := make([]byte, 16)
+			id[0] = byte(i)
+			if err := s.Ack(owner, id); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	rows, _, err = s.Pending(owner, nil, now)
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("remaining %d: %v", len(rows), err)
+	}
+}

@@ -8,7 +8,15 @@ import 'stealth_client.dart';
 import 'route_status.dart';
 export 'route_status.dart';
 
+typedef ChannelOpener = Future<RecordChannel> Function(
+  BridgeConfig config, {
+  String? proxy,
+  BridgeInviteToken? invite,
+});
+
 class BridgeManager {
+  final ChannelOpener _open;
+  BridgeManager({ChannelOpener open = openChannel}) : _open = open;
   final _changes = StreamController<RouteStatus>.broadcast();
   final List<VerifiedInvite> backups = [];
   RouteStatus _status = RouteStatus.offline;
@@ -30,7 +38,7 @@ class BridgeManager {
     try {
       if (!bridgeOnly) {
         try {
-          final socket = await openChannel(direct, proxy: proxy);
+          final socket = await _open(direct, proxy: proxy);
           _set(RouteStatus.direct);
           return socket;
         } on NetworkUnavailable {
@@ -42,7 +50,7 @@ class BridgeManager {
       while (backups.isNotEmpty) {
         final route = backups.removeLast();
         try {
-          final socket = await openChannel(
+          final socket = await _open(
             route.config,
             proxy: proxy,
             invite: route.invite,

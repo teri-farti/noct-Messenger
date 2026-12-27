@@ -40,14 +40,26 @@ lint: proto deps
 	clang-format --style=Google --dry-run -Werror $(SCHEMAS)
 	go -C server vet ./...
 	go -C client/native/utls_bridge vet ./...
-	cd client && dart format --output=none --set-exit-if-changed lib/core lib/features lib/main.dart lib/providers.dart test ../tests/crypto
+	cd client && dart format --output=none --set-exit-if-changed lib/core lib/features lib/main.dart lib/providers.dart test ../tests/crypto ../tests/e2e ../tests/network_chaos
 	cd client && $(FLUTTER) analyze --no-pub
+
+include tests/load/suite.mk
+include tests/network_chaos/suite.mk
+.PHONY: test-fuzz
+FUZZ_TIME ?= 2s
+test-fuzz: proto
+	go -C server test -run '^$$' -parallel=2 -fuzz '^FuzzRoutingProfiles$$' -fuzztime=$(FUZZ_TIME) ./internal/mux
+	go -C server test -run '^$$' -parallel=2 -fuzz '^FuzzRecordRoundTrip$$' -fuzztime=$(FUZZ_TIME) ./internal/transport
+	go -C server test -run '^$$' -parallel=2 -fuzz '^FuzzHandshakeEncoding$$' -fuzztime=$(FUZZ_TIME) ./internal/transport
 
 test-all: build-utls deps
 	go -C server build -o ../build/noct$(EXE) ./cmd/server
 	go -C server test -race ./...
 	go -C client/native/utls_bridge test -race ./...
-	cd client && $(FLUTTER) test --no-pub
+	cd client && $(FLUTTER) test --no-pub -r expanded
+	$(MAKE) -o proto test-fuzz
+	$(MAKE) -o proto test-chaos
+	$(MAKE) -o proto test-load
 
 clean:
 	rm -rf build client/lib/generated client/build client/.dart_tool

@@ -28,6 +28,9 @@ func Open(path string) (*Store, error) {
 	if e != nil {
 		return nil, e
 	}
+	// Amortize durable queue writes and receipts over a small window. Batch
+	// callbacks may be retried, so all side effects stay inside the transaction.
+	db.MaxBatchDelay = 25 * time.Millisecond
 	e = db.Update(func(tx *bolt.Tx) error {
 		for _, name := range [][]byte{keys, queue, due, totals} {
 			if _, e := tx.CreateBucketIfNotExists(name); e != nil {
@@ -148,7 +151,7 @@ func (s *Store) Put(env *pb.SealedEnvelope, now time.Time) error {
 	if e != nil || len(data) > 4090 {
 		return ErrInvalid
 	}
-	return s.DB.Update(func(tx *bolt.Tx) error {
+	return s.DB.Batch(func(tx *bolt.Tx) error {
 		q, lim := tx.Bucket(queue), tx.Bucket(totals)
 		owner := env.RecipientToken
 		k := append(bytes.Clone(owner), env.DeliveryId...)
@@ -199,7 +202,7 @@ func (s *Store) Ack(owner, id []byte) error {
 	if len(owner) != 32 || len(id) != 16 {
 		return ErrInvalid
 	}
-	return s.DB.Update(func(tx *bolt.Tx) error { return drop(tx, append(bytes.Clone(owner), id...)) })
+	return s.DB.Batch(func(tx *bolt.Tx) error { return drop(tx, append(bytes.Clone(owner), id...)) })
 }
 func (s *Store) Purge(now time.Time) error {
 	return s.DB.Update(func(tx *bolt.Tx) error {

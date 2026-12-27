@@ -69,3 +69,28 @@ func TestSharedTLS(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+// Check supported client routing across DNS case variants without dialing.
+func FuzzRoutingProfiles(f *testing.F) {
+	f.Add(uint16(0), true)
+	f.Add(uint16(0xffff), false)
+	f.Fuzz(func(t *testing.T, mask uint16, byName bool) {
+		r := Router{TURNHost: "turn.example.org"}
+		host := []byte(r.TURNHost)
+		for j, b := range host {
+			if b >= 'a' && b <= 'z' && mask&(1<<j) != 0 {
+				host[j] = b - 32
+			}
+		}
+		if r.isTurn("chat.example.org", "h2") || r.isTurn("", "http/1.1") {
+			t.Fatal("unexpected chat route")
+		}
+		if byName {
+			if !r.isTurn(string(host), "") {
+				t.Fatal("DNS case changed the route")
+			}
+		} else if !r.isTurn("", "stun.turn") {
+			t.Fatal("TURN ALPN not selected")
+		}
+	})
+}
