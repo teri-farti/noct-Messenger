@@ -1,6 +1,11 @@
 # Noct
 
-![v1.1.0](https://img.shields.io/badge/Release-v1.1.0-brightgreen?style=flat)
+![v1.1.0](https://img.shields.io/badge/Release%20v1.1.0-brightgreen?style=flat)
+![Flutter](https://img.shields.io/badge/Flutter-02569B?style=flat&logo=flutter&logoColor=white)
+![Go](https://img.shields.io/badge/Go-00ADD8?style=flat&logo=go&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?style=flat&logo=sqlite&logoColor=white)
+![WebRTC](https://img.shields.io/badge/WebRTC-8A2BE2?style=flat&logo=webrtc&logoColor=white)
+![Encrypted Messaging](https://img.shields.io/badge/Encrypted%20Messaging-0078D6?style=flat)
 
 ## About
 
