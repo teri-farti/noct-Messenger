@@ -274,10 +274,6 @@ class _HomeState extends ConsumerState<HomeShell> with WidgetsBindingObserver {
       search.requestFocus();
       return true;
     }
-    if (mod && key == LogicalKeyboardKey.enter) {
-      chat.currentState?.send();
-      return true;
-    }
     return false;
   }
 

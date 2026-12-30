@@ -1,6 +1,6 @@
 # Noct
 
-![v1.1.0](https://img.shields.io/badge/Release%20v1.1.0-brightgreen?style=flat)
+![v1.2.0](https://img.shields.io/badge/Release%20v1.2.0-brightgreen?style=flat)
 ![Flutter](https://img.shields.io/badge/Flutter-02569B?style=flat&logo=flutter&logoColor=white)
 ![Go](https://img.shields.io/badge/Go-00ADD8?style=flat&logo=go&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-003B57?style=flat&logo=sqlite&logoColor=white)
@@ -42,7 +42,7 @@ Noct is a Go and Flutter messenger. Clients create an identity on the device, ve
 
 ## Quick Start
 
-1. Download a [v1.1.0 build](https://github.com/teri-farti/noct-Messenger/releases/tag/v1.1.0) and check it against `SHA256SUMS.txt`. Choose the APK for your device's ARM architecture. The unsigned iOS package requires signing before installation.
+1. Download a [v1.2.0 build](https://github.com/teri-farti/noct-Messenger/releases/tag/v1.2.0) and check it against `SHA256SUMS.txt`. Choose the APK for your device's ARM architecture. The unsigned iOS package requires signing before installation.
 2. Get the private `client.noct` contents directly from your relay operator. Paste them during native setup, choose a local name and create a PIN. Without the configuration you can use local notes. The development address `94.249.171.83:443` requires both the access key and the trusted SPKI pin.
 3. For an existing profile, open **Настройки → Сеть и Anti-DPI**, paste the configuration, select **Заполнить из конфигурации**, then **Применить и подключиться**. Use **Проверить подключение** to check the saved route, authenticated handshake and latency.
 4. Exchange contact codes and compare the safety number through a separate trusted channel before sending a message.

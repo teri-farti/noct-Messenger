@@ -15,7 +15,7 @@ import '../../chats/data/profile.dart';
 import 'network_screen.dart';
 import 'pin_options.dart';
 
-const appVersion = '1.1.0';
+const appVersion = '1.2.0';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   final Profile profile;

@@ -27,7 +27,7 @@ import (
 	pb "github.com/teri-farti/noct-Messenger/server/pkg/proto"
 )
 
-const AppVersion = "1.1.0"
+const AppVersion = "1.2.0"
 
 func health(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }
 func env(k, d string) string {

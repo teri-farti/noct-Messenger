@@ -42,8 +42,8 @@ macOS использует локальную ad hoc подпись при от�
 ```sh
 git switch main
 git pull --ff-only origin main
-git tag -a v1.1.0 -m "Noct 1.1.0"
-git push origin v1.1.0
+git tag -a v1.2.0 -m "Noct 1.2.0"
+git push origin v1.2.0
 ```
 
 Release загружает пакеты после успешной сборки всей матрицы. При локальной подписи Android

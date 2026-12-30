@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-version=${GITHUB_REF_NAME:-v1.1.0}
+version=${GITHUB_REF_NAME:-v1.2.0}
 export VERSION=${version#v}
 arch=$(dpkg --print-architecture)
 export ARCH=$(uname -m)

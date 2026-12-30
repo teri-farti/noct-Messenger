@@ -23,6 +23,7 @@ import '../../../generated/media_call.pb.dart';
 import '../../../providers.dart';
 import '../data/profile.dart';
 import 'media_viewer.dart';
+import 'message_input.dart';
 import 'voice_input.dart';
 import 'voice_message_widget.dart';
 
@@ -673,17 +674,11 @@ class ChatScreenState extends ConsumerState<ChatScreen> {
                       icon: const Icon(Icons.add_photo_alternate_outlined),
                     ),
                   Expanded(
-                    child: TextField(
+                    child: MessageInput(
                       focusNode: input,
                       controller: draft,
-                      enabled: !busy,
-                      minLines: 1,
-                      maxLines: 4,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      decoration: InputDecoration(
-                        hintText: peer == null ? 'Записать…' : 'Сообщение…',
-                      ),
+                      onSend: busy ? null : send,
+                      hint: peer == null ? 'Записать…' : 'Сообщение…',
                     ),
                   ),
                   ValueListenableBuilder(

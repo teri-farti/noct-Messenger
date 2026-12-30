@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.2.0] - 2026-12-30
+
+### Chat keyboard shortcuts
+
+- Press **Enter** or **Numpad Enter** to send a message. The on-screen keyboard now offers a Send action too.
+- Press **Shift+Enter**, **Ctrl+Enter** or **Alt+Enter** to insert a new line at the cursor or replace the selected text.
+- Shortcuts only apply while the message field has focus. Using Ctrl+Enter in search no longer sends a draft.
+
+Verify downloads against `SHA256SUMS.txt`. The unsigned iOS package requires signing and provisioning.
+
 ## [1.1.0] - 2026-12-27
 
 ### Getting connected
